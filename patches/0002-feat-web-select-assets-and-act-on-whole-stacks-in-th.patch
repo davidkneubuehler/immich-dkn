@@ -37,7 +37,7 @@ viewer actions behave as upstream.
  create mode 100644 web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index fe641a4..0b8d16a 100644
+index 91548d5..67d23ae 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -1,7 +1,7 @@
@@ -66,7 +66,7 @@ index fe641a4..0b8d16a 100644
    await expect(page.getByText('2 selected')).toBeVisible();
  };
  
-@@ -319,3 +324,265 @@ test.describe('Stack selection', () => {
+@@ -322,3 +327,265 @@ test.describe('Stack selection', () => {
      await expect(page.getByText('1 selected')).toBeVisible();
    });
  });
@@ -763,7 +763,7 @@ index d7873c2..afaf183 100644
      {/await}
    </Portal>
 diff --git a/web/src/lib/components/timeline/Timeline.svelte b/web/src/lib/components/timeline/Timeline.svelte
-index 88f9762..1a4fca4 100644
+index 253d9c8..8069e39 100644
 --- a/web/src/lib/components/timeline/Timeline.svelte
 +++ b/web/src/lib/components/timeline/Timeline.svelte
 @@ -9,7 +9,10 @@
@@ -1007,10 +1007,10 @@ index 0d5e94d..b142f04 100644
 +  });
  });
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-index 5d41080..6898789 100644
+index 78bb8a6..30b2029 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-@@ -47,7 +47,7 @@ export class AssetMultiSelectManager {
+@@ -48,7 +48,7 @@ export class AssetMultiSelectManager {
    constructor(options?: AssetMultiSelectOptions) {
      const { resetOnNavigate = false } = options ?? {};
      if (resetOnNavigate) {
@@ -1019,7 +1019,7 @@ index 5d41080..6898789 100644
      }
    }
  
-@@ -127,6 +127,38 @@ export class AssetMultiSelectManager {
+@@ -128,6 +128,38 @@ export class AssetMultiSelectManager {
      return this.addAssetsWithStacks([asset]);
    }
  
@@ -1058,7 +1058,7 @@ index 5d41080..6898789 100644
    async setSelectWholeStack(enabled: boolean) {
      this.selectWholeStack = enabled;
      this.#invalidateStackMembers();
-@@ -190,7 +222,6 @@ export class AssetMultiSelectManager {
+@@ -191,7 +223,6 @@ export class AssetMultiSelectManager {
  
    clear() {
      this.selectAll = false;
@@ -1066,7 +1066,7 @@ index 5d41080..6898789 100644
  
      // Multi-selection
      this.#explicitMap.clear();
-@@ -202,6 +233,12 @@ export class AssetMultiSelectManager {
+@@ -203,6 +234,12 @@ export class AssetMultiSelectManager {
      this.startAsset = null;
    }
  

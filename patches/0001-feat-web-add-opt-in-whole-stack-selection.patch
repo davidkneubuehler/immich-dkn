@@ -17,14 +17,14 @@ Add focused web unit tests and stack-selection and source-link E2E
 specs.
 ---
  e2e/src/specs/web/source-link.e2e-spec.ts     |  20 ++
- e2e/src/specs/web/stack-selection.e2e-spec.ts | 321 ++++++++++++++++++
+ e2e/src/specs/web/stack-selection.e2e-spec.ts | 324 ++++++++++++++++++
  i18n/en.json                                  |   4 +
  web/src/env.ts                                |   1 +
  .../components/pages/SharedLinkPage.svelte    |   3 +
  .../ThirdPartySourceLink.svelte               |  21 ++
  .../gallery-viewer/GalleryViewer.svelte       |  30 +-
  .../timeline/AssetSelectControlBar.svelte     |  24 +-
- .../lib/components/timeline/Timeline.svelte   |  36 +-
+ .../lib/components/timeline/Timeline.svelte   |  40 +--
  .../actions/DeleteAssetsAction.svelte         |  12 +-
  .../timeline/actions/DownloadAction.svelte    |   8 +-
  .../actions/LinkLivePhotoAction.svelte        |  18 +-
@@ -32,15 +32,15 @@ specs.
  .../actions/SetVisibilityAction.svelte        |  10 +-
  .../actions/TimelineKeyboardActions.svelte    |  27 +-
  .../asset-multi-select-manager.svelte.spec.ts | 318 ++++++++++++++++-
- .../asset-multi-select-manager.svelte.ts      | 212 +++++++++++-
+ .../asset-multi-select-manager.svelte.ts      | 213 +++++++++++-
  web/src/lib/services/asset.service.spec.ts    |  42 +++
- web/src/lib/services/asset.service.ts         | 103 ++++--
+ web/src/lib/services/asset.service.ts         | 103 +++++-
  web/src/lib/services/stack.service.ts         |   5 +-
  web/src/lib/utils/asset-utils.ts              |  11 +-
  .../[[assetId=id]]/RestoreAction.svelte       |   7 +-
  web/src/routes/auth/login/+page.svelte        |   4 +
  web/vite.config.ts                            |   1 +
- 24 files changed, 1161 insertions(+), 84 deletions(-)
+ 24 files changed, 1167 insertions(+), 86 deletions(-)
  create mode 100644 e2e/src/specs/web/source-link.e2e-spec.ts
  create mode 100644 e2e/src/specs/web/stack-selection.e2e-spec.ts
  create mode 100644 web/src/lib/components/shared-components/ThirdPartySourceLink.svelte
@@ -74,10 +74,10 @@ index 0000000..9236b15
 +});
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 new file mode 100644
-index 0000000..fe641a4
+index 0000000..91548d5
 --- /dev/null
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,324 @@
 +import { AssetVisibility, type LoginResponseDto } from '@immich/sdk';
 +import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
 +import { readFileSync } from 'node:fs';
@@ -247,7 +247,10 @@ index 0000000..fe641a4
 +
 +    await page.getByText('Select whole stack').locator('..').getByRole('switch').click();
 +    await expect(page.getByText('5 selected')).toBeVisible();
-+    await page.getByRole('button', { name: 'Select all' }).click();
++    // Select all turns into Unselect all once every timeline asset is selected, so leave one out first.
++    await selectAsset(page, fixture.ordinary);
++    await expect(page.getByText('4 selected')).toBeVisible();
++    await page.getByRole('button', { name: 'Select all', exact: true }).click();
 +    await expect(page.getByText('5 selected')).toBeVisible();
 +  });
 +
@@ -287,7 +290,7 @@ index 0000000..fe641a4
 +    const { admin, fixture } = await setup({ context, page, enableTags: true });
 +    await selectExpandedStack(page, fixture);
 +    const favoriteRequest = page.waitForRequest(
-+      (request) => request.url().endsWith('/api/assets') && request.method() === 'PUT',
++      (request) => request.url().endsWith('/api/assets') && request.method() === 'PATCH',
 +    );
 +    await page.getByRole('button', { name: 'Favorite' }).click();
 +    expect(await getRequestBody(favoriteRequest)).toEqual({ ids: fixture.stackOne, isFavorite: true });
@@ -312,7 +315,7 @@ index 0000000..fe641a4
 +
 +    await selectExpandedStack(page, fixture);
 +    const archiveRequest = page.waitForRequest(
-+      (request) => request.url().endsWith('/api/assets') && request.method() === 'PUT',
++      (request) => request.url().endsWith('/api/assets') && request.method() === 'PATCH',
 +    );
 +    await openMenu(page);
 +    await page.getByRole('menuitem', { name: 'Archive' }).click();
@@ -623,7 +626,7 @@ index 05cecf8..fdf8b1d 100644
    {/snippet}
  </ControlAppBar>
 diff --git a/web/src/lib/components/timeline/Timeline.svelte b/web/src/lib/components/timeline/Timeline.svelte
-index d3f02ec..88f9762 100644
+index d3f02ec..253d9c8 100644
 --- a/web/src/lib/components/timeline/Timeline.svelte
 +++ b/web/src/lib/components/timeline/Timeline.svelte
 @@ -394,12 +394,6 @@
@@ -648,7 +651,7 @@ index d3f02ec..88f9762 100644
      const group = timelineDay.groupTitle;
      if (assetInteraction.selectedGroup.has(group)) {
        assetInteraction.removeGroupFromMultiselectGroup(group);
-@@ -418,9 +412,7 @@
+@@ -418,12 +412,10 @@
        }
      } else {
        assetInteraction.addGroupToMultiselectGroup(group);
@@ -658,7 +661,11 @@ index d3f02ec..88f9762 100644
 +      await assetInteraction.addAssetsWithStacks(assets.filter((asset) => !timelineManager.albumAssets.has(asset.id)));
      }
  
-     assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
+-    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
++    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.explicitAssetCount;
+   };
+ 
+   const onSelectAssets = async (asset: TimelineAsset) => {
 @@ -442,10 +434,7 @@
        }
        assetInteraction.removeAssetFromMultiselectGroup(asset.id);
@@ -705,6 +712,15 @@ index d3f02ec..88f9762 100644
  
      // Check if all assets are selected in a group to toggle the group selection's icon
      let selectedAssetsInGroupCount = assetsInTimelineDay.filter(({ id }) =>
+@@ -562,7 +552,7 @@
+       assetInteraction.removeGroupFromMultiselectGroup(groupTitle);
+     }
+ 
+-    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
++    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.explicitAssetCount;
+   };
+ 
+   const _onClick = (
 @@ -572,7 +562,7 @@
      asset: TimelineAsset,
    ) => {
@@ -1274,7 +1290,7 @@ index 3581da7..0d5e94d 100644
 +  });
  });
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-index ffee064..5d41080 100644
+index ffee064..78bb8a6 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 @@ -1,16 +1,26 @@
@@ -1305,15 +1321,16 @@ index ffee064..5d41080 100644
    startAsset = $state<TimelineAsset | null>(null);
  
    selectedGroup = new SvelteSet<string>();
-@@ -20,6 +30,7 @@ export class AssetMultiSelectManager {
+@@ -20,6 +30,8 @@ export class AssetMultiSelectManager {
    selectionActive = $derived(this.#selectedMap.size > 0);
  
    assets = $derived(Array.from(this.#selectedMap.values()));
++  explicitAssetCount = $derived(this.#explicitMap.size);
 +  implicitAssetCount = $derived(Math.max(0, this.#selectedMap.size - this.#explicitMap.size));
    ownedAssets = $derived(
      authManager.authenticated ? this.assets.filter((asset) => asset.ownerId === authManager.user.id) : this.assets,
    );
-@@ -59,17 +70,102 @@ export class AssetMultiSelectManager {
+@@ -59,17 +71,102 @@ export class AssetMultiSelectManager {
    }
  
    selectAsset(asset: TimelineAsset) {
@@ -1419,7 +1436,7 @@ index ffee064..5d41080 100644
    }
  
    addGroupToMultiselectGroup(group: string) {
-@@ -94,15 +190,121 @@ export class AssetMultiSelectManager {
+@@ -94,15 +191,121 @@ export class AssetMultiSelectManager {
  
    clear() {
      this.selectAll = false;

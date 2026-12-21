@@ -7,21 +7,24 @@ Subject: [PATCH 3/3] fix(web): keep whole-stack viewer actions after asset
 
 Asset updates pushed by the server carry no stack summary. After one
 replaced the asset on screen, for example after adding it to an album,
-whole-stack viewer actions acted on that asset alone. The navigation bar
-now falls back to the stack the viewer loaded.
+the viewer dropped the stack it had loaded, and whole-stack viewer
+actions and marks acted on that asset alone. The viewer now keeps its
+stack when an update leaves the stack out, and the navigation bar falls
+back to the stack the viewer loaded.
 
 The marked-set E2E test also waits for the viewer to show the next asset
 before marking it.
 ---
  e2e/src/specs/web/stack-selection.e2e-spec.ts         |  3 +++
+ .../lib/components/asset-viewer/AssetViewer.svelte    |  9 ++++++---
  .../components/asset-viewer/AssetViewerNavBar.svelte  | 11 +++++++++--
- 2 files changed, 12 insertions(+), 2 deletions(-)
+ 3 files changed, 18 insertions(+), 5 deletions(-)
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index 0b8d16a..3254938 100644
+index 67d23ae..739b2b8 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-@@ -536,7 +536,10 @@ test.describe('Asset viewer selection', () => {
+@@ -539,7 +539,10 @@ test.describe('Asset viewer selection', () => {
      const { admin, fixture } = await setupViewer({ context, page });
      await openViewer(page, fixture.ordinary);
      await page.keyboard.press('x');
@@ -32,6 +35,26 @@ index 0b8d16a..3254938 100644
      await page.keyboard.press('x');
      await expect(viewerSelection(page).getByText('2 selected', { exact: true })).toBeVisible();
      await expect(viewerSelection(page).getByRole('button', { name: 'Trash 2' })).toBeVisible();
+diff --git a/web/src/lib/components/asset-viewer/AssetViewer.svelte b/web/src/lib/components/asset-viewer/AssetViewer.svelte
+index 5cf883c..5f3f198 100644
+--- a/web/src/lib/components/asset-viewer/AssetViewer.svelte
++++ b/web/src/lib/components/asset-viewer/AssetViewer.svelte
+@@ -163,9 +163,12 @@
+       return;
+     }
+ 
+-    cursor = { ...cursor, current: updatedAsset };
+-    if (assetViewerManager.asset?.id === updatedAsset.id) {
+-      assetViewerManager.setAsset(updatedAsset);
++    // Updates pushed by the server leave the stack out (undefined, unlike null after unstacking), so keep the
++    // stack on screen: it drives the stack strip and whole-stack actions.
++    const merged = updatedAsset.stack === undefined ? { ...updatedAsset, stack: cursor.current.stack } : updatedAsset;
++    cursor = { ...cursor, current: merged };
++    if (assetViewerManager.asset?.id === merged.id) {
++      assetViewerManager.setAsset(merged);
+     }
+   };
+ 
 diff --git a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte b/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
 index a625c54..11dba71 100644
 --- a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
