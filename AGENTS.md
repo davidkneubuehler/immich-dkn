@@ -43,6 +43,13 @@ how the build and release work.
        ['--single-process', '--no-zygote', '--no-sandbox'] } })`, then
        `vitest run -c vitest.local.config.ts --no-file-parallelism`. Set
        `PLAYWRIGHT_BROWSERS_PATH` under `$TMPDIR` for the browser download.
+     - Since v4.0.0 upstream has a medium suite in `web/test/medium`
+       (Playwright against a mocked API on `vite preview`, after `vite build`).
+       It covers the viewer, timeline and selection flows the patches touch.
+       Run it with an untracked `playwright.local.config.ts` that spreads
+       `playwright.config.ts` and adds the same Chromium `launchOptions.args`.
+       A few `toBeInViewport` checks in `timeline.spec.ts` fail in the
+       sandbox on unpatched upstream too; compare failures with upstream.
      - `check:typescript` reports errors in route `+page.ts`/`+layout.ts` files
        (missing generated `./$types`) on unpatched upstream too; compare the
        error list with unpatched upstream instead of expecting zero.

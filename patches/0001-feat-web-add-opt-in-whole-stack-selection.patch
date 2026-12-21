@@ -22,30 +22,25 @@ specs.
  web/src/env.ts                                |   1 +
  .../components/pages/SharedLinkPage.svelte    |   3 +
  .../ThirdPartySourceLink.svelte               |  21 ++
- .../context-menu/MenuOption.svelte            |  14 +-
  .../gallery-viewer/GalleryViewer.svelte       |  30 +-
  .../timeline/AssetSelectControlBar.svelte     |  24 +-
  .../lib/components/timeline/Timeline.svelte   |  36 +-
- .../timeline/actions/ChangeDateAction.svelte  |   8 +-
- .../actions/ChangeDescriptionAction.svelte    |   9 +-
- .../actions/ChangeLocationAction.svelte       |   7 +-
  .../actions/DeleteAssetsAction.svelte         |  12 +-
  .../timeline/actions/DownloadAction.svelte    |   8 +-
- .../timeline/actions/FavoriteAction.svelte    |   9 +-
  .../actions/LinkLivePhotoAction.svelte        |  18 +-
  .../actions/RemoveFromSharedLinkAction.svelte |   7 +-
- .../actions/SetVisibilityAction.svelte        |   9 +-
+ .../actions/SetVisibilityAction.svelte        |  10 +-
  .../actions/TimelineKeyboardActions.svelte    |  27 +-
  .../asset-multi-select-manager.svelte.spec.ts | 318 ++++++++++++++++-
  .../asset-multi-select-manager.svelte.ts      | 212 +++++++++++-
  web/src/lib/services/asset.service.spec.ts    |  42 +++
- web/src/lib/services/asset.service.ts         |  56 ++-
+ web/src/lib/services/asset.service.ts         | 103 ++++--
  web/src/lib/services/stack.service.ts         |   5 +-
  web/src/lib/utils/asset-utils.ts              |  11 +-
  .../[[assetId=id]]/RestoreAction.svelte       |   7 +-
  web/src/routes/auth/login/+page.svelte        |   4 +
  web/vite.config.ts                            |   1 +
- 29 files changed, 1160 insertions(+), 84 deletions(-)
+ 24 files changed, 1161 insertions(+), 84 deletions(-)
  create mode 100644 e2e/src/specs/web/source-link.e2e-spec.ts
  create mode 100644 e2e/src/specs/web/stack-selection.e2e-spec.ts
  create mode 100644 web/src/lib/components/shared-components/ThirdPartySourceLink.svelte
@@ -53,7 +48,7 @@ specs.
 
 diff --git a/e2e/src/specs/web/source-link.e2e-spec.ts b/e2e/src/specs/web/source-link.e2e-spec.ts
 new file mode 100644
-index 000000000..9236b15b3
+index 0000000..9236b15
 --- /dev/null
 +++ b/e2e/src/specs/web/source-link.e2e-spec.ts
 @@ -0,0 +1,20 @@
@@ -79,7 +74,7 @@ index 000000000..9236b15b3
 +});
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 new file mode 100644
-index 000000000..fe641a464
+index 0000000..fe641a4
 --- /dev/null
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -0,0 +1,321 @@
@@ -405,10 +400,10 @@ index 000000000..fe641a464
 +  });
 +});
 diff --git a/i18n/en.json b/i18n/en.json
-index d598a48b8..c7b93e86c 100644
+index 06c1460..de01b9a 100644
 --- a/i18n/en.json
 +++ b/i18n/en.json
-@@ -1104,6 +1104,7 @@
+@@ -1130,6 +1130,7 @@
      "unable_to_reset_password": "Unable to reset password",
      "unable_to_reset_pin_code": "Unable to reset PIN code",
      "unable_to_resolve_duplicate": "Unable to resolve duplicate",
@@ -416,19 +411,19 @@ index d598a48b8..c7b93e86c 100644
      "unable_to_restore_assets": "Unable to restore assets",
      "unable_to_restore_trash": "Unable to restore trash",
      "unable_to_restore_user": "Unable to restore user",
-@@ -1997,9 +1998,11 @@
+@@ -2025,9 +2026,11 @@
    "select_photos": "Select photos",
    "select_quality": "Select quality",
    "select_trash_all": "Select trash all",
 +  "select_whole_stack": "Select whole stack",
    "selected": "Selected",
    "selected_count": "{count, plural, other {# selected}}",
-   "selected_gps_coordinates": "Selected GPS Coordinates",
+   "selected_gps_location": "Selected Location",
 +  "selected_stack_members_included": "{count, plural, one {# hidden stack member included} other {# hidden stack members included}}",
    "send_message": "Send message",
    "send_welcome_email": "Send welcome email",
    "server_endpoint": "Server Endpoint",
-@@ -2401,6 +2404,7 @@
+@@ -2436,6 +2439,7 @@
    "whats_new_settings_subtitle": "See what's new in Immich",
    "whats_new_version": "Version {version}",
    "when": "When",
@@ -437,7 +432,7 @@ index d598a48b8..c7b93e86c 100644
    "wifi_name": "Wi-Fi Name",
    "workflow": "Workflow",
 diff --git a/web/src/env.ts b/web/src/env.ts
-index a772b33e3..ce91ade5c 100644
+index a772b33..ce91ade 100644
 --- a/web/src/env.ts
 +++ b/web/src/env.ts
 @@ -3,4 +3,5 @@ import { defineEnvVars } from '@sveltejs/kit/env';
@@ -447,7 +442,7 @@ index a772b33e3..ce91ade5c 100644
 +  PUBLIC_IMMICH_SOURCE_URL: { public: true, static: true },
  });
 diff --git a/web/src/lib/components/pages/SharedLinkPage.svelte b/web/src/lib/components/pages/SharedLinkPage.svelte
-index d086d7fdd..a0849f6fa 100644
+index 7bc9acc..5e4c407 100644
 --- a/web/src/lib/components/pages/SharedLinkPage.svelte
 +++ b/web/src/lib/components/pages/SharedLinkPage.svelte
 @@ -3,6 +3,7 @@
@@ -457,8 +452,8 @@ index d086d7fdd..a0849f6fa 100644
 +  import ThirdPartySourceLink from '#lib/components/shared-components/ThirdPartySourceLink.svelte';
    import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
    import { authManager } from '#lib/managers/auth-manager.svelte.ts';
-   import { setSharedLink } from '#lib/utils.ts';
-@@ -107,3 +108,5 @@
+   import { createMutation } from '#lib/queries/client.ts';
+@@ -106,3 +107,5 @@
      <IndividualSharedViewer {sharedLink} {isOwned} />
    </div>
  {/if}
@@ -466,7 +461,7 @@ index d086d7fdd..a0849f6fa 100644
 +<ThirdPartySourceLink class="fixed right-4 bottom-4 z-10 rounded-sm bg-white/90 px-2 py-1 shadow-sm dark:bg-black/90" />
 diff --git a/web/src/lib/components/shared-components/ThirdPartySourceLink.svelte b/web/src/lib/components/shared-components/ThirdPartySourceLink.svelte
 new file mode 100644
-index 000000000..b10bac26a
+index 0000000..b10bac2
 --- /dev/null
 +++ b/web/src/lib/components/shared-components/ThirdPartySourceLink.svelte
 @@ -0,0 +1,21 @@
@@ -491,73 +486,20 @@ index 000000000..b10bac26a
 +    {$t('source')}
 +  </a>
 +{/if}
-diff --git a/web/src/lib/components/shared-components/context-menu/MenuOption.svelte b/web/src/lib/components/shared-components/context-menu/MenuOption.svelte
-index 06c41f423..9599e721d 100644
---- a/web/src/lib/components/shared-components/context-menu/MenuOption.svelte
-+++ b/web/src/lib/components/shared-components/context-menu/MenuOption.svelte
-@@ -16,6 +16,7 @@
-     onClick: (event: KeyboardEvent | MouseEvent) => void;
-     shortcut?: Shortcut | null;
-     shortcutLabel?: string;
-+    disabled?: boolean;
-   }
- 
-   let {
-@@ -27,12 +28,16 @@
-     onClick,
-     shortcut = null,
-     shortcutLabel = '',
-+    disabled = false,
-   }: Props = $props();
- 
-   const id = $props.id();
-   const isActive = $derived($selectedIdStore === id);
- 
-   const handleClick = (event: MouseEvent) => {
-+    if (disabled) {
-+      return;
-+    }
-     // eslint-disable-next-line unicorn/no-optional-chaining-on-undeclared-variable
-     $optionClickCallbackStore?.();
-     onClick(event);
-@@ -42,7 +47,7 @@
-     shortcutLabel = computeShortcutLabel(shortcut);
-   }
-   const bindShortcutIfSet = shortcut
--    ? (n: HTMLElement) => bindShortcut(n, { shortcut, onShortcut: onClick })
-+    ? (n: HTMLElement) => bindShortcut(n, { shortcut, onShortcut: (event) => !disabled && onClick(event) })
-     : () => {};
- </script>
- 
-@@ -55,10 +60,11 @@
-   onclick={handleClick}
-   onmouseover={() => ($selectedIdStore = id)}
-   onmouseleave={() => ($selectedIdStore = undefined)}
--  class="w-full p-4 text-start text-sm font-medium {textColor} flex cursor-pointer items-center gap-2 border-gray-200 focus:ring-2 focus:outline-none focus:ring-inset {isActive
--    ? activeColor
--    : 'bg-slate-100'}"
-+  class="w-full p-4 text-start text-sm font-medium {textColor} flex items-center gap-2 border-gray-200 focus:ring-2 focus:outline-none focus:ring-inset {disabled
-+    ? 'cursor-not-allowed opacity-50'
-+    : 'cursor-pointer'} {isActive ? activeColor : 'bg-slate-100'}"
-   role="menuitem"
-+  aria-disabled={disabled}
- >
-   {#if icon}
-     <Icon {icon} aria-hidden size="18" />
 diff --git a/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte b/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
-index bea2904f0..124b3c225 100644
+index 8b6833c..d7873c2 100644
 --- a/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
 +++ b/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
-@@ -24,7 +24,7 @@
+@@ -22,7 +22,7 @@
    import { isTimelineAsset, toTimelineAsset } from '#lib/utils/timeline-util.ts';
    import { TUNABLES } from '#lib/utils/tunables.ts';
    import { type AssetResponseDto } from '@immich/sdk';
--  import { modalManager } from '@immich/ui';
-+  import { modalManager, toastManager } from '@immich/ui';
+-  import { modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
++  import { modalManager, shortcuts, toastManager, type ShortcutOptions } from '@immich/ui';
    import { debounce } from 'lodash-es';
    import { t } from 'svelte-i18n';
    import { goto } from '$app/navigation';
-@@ -118,11 +118,11 @@
+@@ -121,11 +121,11 @@
      }
    });
  
@@ -572,7 +514,7 @@ index bea2904f0..124b3c225 100644
      if (!asset) {
        return;
      }
-@@ -135,10 +135,7 @@
+@@ -138,10 +138,7 @@
        }
        assetInteraction.removeAssetFromMultiselectGroup(asset.id);
      } else {
@@ -584,7 +526,7 @@ index bea2904f0..124b3c225 100644
      }
  
      assetInteraction.clearCandidates();
-@@ -179,13 +176,16 @@
+@@ -182,13 +179,16 @@
    };
  
    const onDelete = () => {
@@ -605,7 +547,7 @@ index bea2904f0..124b3c225 100644
  
      if ($showDeleteModal && forceOrNoTrash) {
        const confirmed = await modalManager.show(AssetDeleteConfirmModal, { size: selectedAssets.length });
-@@ -229,7 +229,7 @@
+@@ -232,7 +232,7 @@
        const shortcuts: ShortcutOptions[] = [
          { shortcut: { key: '?', shift: true }, onShortcut: handleOpenShortcutModal },
          { shortcut: { key: '/' }, onShortcut: () => goto(Route.explore()) },
@@ -614,7 +556,7 @@ index bea2904f0..124b3c225 100644
          ...(arrowNavigation
            ? [
                { shortcut: { key: 'ArrowRight' }, preventDefault: false, onShortcut: focusNextAsset },
-@@ -339,12 +339,12 @@
+@@ -351,12 +351,12 @@
            <Thumbnail
              onClick={() => {
                if (assetInteraction.selectionActive) {
@@ -630,7 +572,7 @@ index bea2904f0..124b3c225 100644
              onMouseEvent={() => assetMouseEventHandler(currentAsset)}
              {showArchiveIcon}
 diff --git a/web/src/lib/components/timeline/AssetSelectControlBar.svelte b/web/src/lib/components/timeline/AssetSelectControlBar.svelte
-index 05cecf82e..fdf8b1d7c 100644
+index 05cecf8..fdf8b1d 100644
 --- a/web/src/lib/components/timeline/AssetSelectControlBar.svelte
 +++ b/web/src/lib/components/timeline/AssetSelectControlBar.svelte
 @@ -1,6 +1,7 @@
@@ -681,10 +623,10 @@ index 05cecf82e..fdf8b1d7c 100644
    {/snippet}
  </ControlAppBar>
 diff --git a/web/src/lib/components/timeline/Timeline.svelte b/web/src/lib/components/timeline/Timeline.svelte
-index 1d3fd4ef4..aee009be8 100644
+index d3f02ec..88f9762 100644
 --- a/web/src/lib/components/timeline/Timeline.svelte
 +++ b/web/src/lib/components/timeline/Timeline.svelte
-@@ -375,12 +375,6 @@
+@@ -394,12 +394,6 @@
      }
    };
  
@@ -697,7 +639,7 @@ index 1d3fd4ef4..aee009be8 100644
    let lastAssetMouseEvent: TimelineAsset | null = $state(null);
  
    const handleSelectAssetCandidates = (asset: TimelineAsset | null) => {
-@@ -390,7 +384,7 @@
+@@ -409,7 +403,7 @@
      lastAssetMouseEvent = asset;
    };
  
@@ -706,7 +648,7 @@ index 1d3fd4ef4..aee009be8 100644
      const group = timelineDay.groupTitle;
      if (assetInteraction.selectedGroup.has(group)) {
        assetInteraction.removeGroupFromMultiselectGroup(group);
-@@ -399,9 +393,7 @@
+@@ -418,9 +412,7 @@
        }
      } else {
        assetInteraction.addGroupToMultiselectGroup(group);
@@ -717,7 +659,7 @@ index 1d3fd4ef4..aee009be8 100644
      }
  
      assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
-@@ -423,10 +415,7 @@
+@@ -442,10 +434,7 @@
        }
        assetInteraction.removeAssetFromMultiselectGroup(asset.id);
      } else {
@@ -729,7 +671,7 @@ index 1d3fd4ef4..aee009be8 100644
      }
  
      assetInteraction.clearCandidates();
-@@ -454,12 +443,13 @@
+@@ -473,12 +462,13 @@
        for (let index = rangeStartIndex + 1; index < rangeEndIndex; index++) {
          const timelineMonth = timelineMonths[index];
          await timelineManager.loadTimelineMonth(timelineMonth.yearMonth);
@@ -747,7 +689,7 @@ index 1d3fd4ef4..aee009be8 100644
          }
        }
  
-@@ -523,13 +513,13 @@
+@@ -542,13 +532,13 @@
      void timelineManager.loadTimelineMonth({ year: localDateTime.year, month: localDateTime.month });
    });
  
@@ -763,7 +705,7 @@ index 1d3fd4ef4..aee009be8 100644
  
      // Check if all assets are selected in a group to toggle the group selection's icon
      let selectedAssetsInGroupCount = assetsInTimelineDay.filter(({ id }) =>
-@@ -553,7 +543,7 @@
+@@ -572,7 +562,7 @@
      asset: TimelineAsset,
    ) => {
      if (isSelectionMode || assetInteraction.selectionActive) {
@@ -772,7 +714,7 @@ index 1d3fd4ef4..aee009be8 100644
        return;
      }
      void navigate({ targetRoute: 'current', assetId: asset.id });
-@@ -659,7 +649,7 @@
+@@ -680,7 +670,7 @@
              {singleSelect}
              {timelineMonth}
              manager={timelineManager}
@@ -781,7 +723,7 @@ index 1d3fd4ef4..aee009be8 100644
            >
              {#snippet thumbnail({ asset, position, timelineDay, groupIndex })}
                {const isAssetSelectionCandidate = $derived(assetInteraction.hasSelectionCandidate(asset.id))}
-@@ -682,7 +672,7 @@
+@@ -703,7 +693,7 @@
                  }}
                  onSelect={() => {
                    if (isSelectionMode || assetInteraction.selectionActive) {
@@ -790,86 +732,8 @@ index 1d3fd4ef4..aee009be8 100644
                      return;
                    }
                    void onSelectAssets(asset);
-diff --git a/web/src/lib/components/timeline/actions/ChangeDateAction.svelte b/web/src/lib/components/timeline/actions/ChangeDateAction.svelte
-index aeb4cdd60..23c05c0b3 100644
---- a/web/src/lib/components/timeline/actions/ChangeDateAction.svelte
-+++ b/web/src/lib/components/timeline/actions/ChangeDateAction.svelte
-@@ -3,7 +3,7 @@
-   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-   import AssetSelectionChangeDateModal from '#lib/modals/AssetSelectionChangeDateModal.svelte';
-   import { fromTimelinePlainDateTime } from '#lib/utils/timeline-util.ts';
--  import { modalManager } from '@immich/ui';
-+  import { modalManager, toastManager } from '@immich/ui';
-   import { mdiCalendarEditOutline } from '@mdi/js';
-   import { DateTime } from 'luxon';
-   import { t } from 'svelte-i18n';
-@@ -15,7 +15,11 @@
-   let { menuItem = false }: Props = $props();
- 
-   const handleChangeDate = async () => {
--    const assets = assetMultiSelectManager.ownedAssets;
-+    const assets = await assetMultiSelectManager.getOwnedAssetsForAction();
-+    if (!assets) {
-+      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+      return;
-+    }
-     const initialDate = assets.length === 1 ? fromTimelinePlainDateTime(assets[0].localDateTime) : DateTime.now();
-     const success = await modalManager.show(AssetSelectionChangeDateModal, {
-       initialDate,
-diff --git a/web/src/lib/components/timeline/actions/ChangeDescriptionAction.svelte b/web/src/lib/components/timeline/actions/ChangeDescriptionAction.svelte
-index 385ae4f90..bcb1728e3 100644
---- a/web/src/lib/components/timeline/actions/ChangeDescriptionAction.svelte
-+++ b/web/src/lib/components/timeline/actions/ChangeDescriptionAction.svelte
-@@ -5,7 +5,7 @@
-   import { getOwnedAssetsWithWarning } from '#lib/utils/asset-utils.ts';
-   import { handleError } from '#lib/utils/handle-error.ts';
-   import { updateAssets } from '@immich/sdk';
--  import { modalManager } from '@immich/ui';
-+  import { modalManager, toastManager } from '@immich/ui';
-   import { mdiText } from '@mdi/js';
-   import { t } from 'svelte-i18n';
-   import MenuOption from '../../shared-components/context-menu/MenuOption.svelte';
-@@ -17,9 +17,14 @@
-   let { menuItem = false }: Props = $props();
- 
-   const handleUpdateDescription = async () => {
-+    const assets = await assetMultiSelectManager.getAssetsForAction();
-+    if (!assets) {
-+      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+      return;
-+    }
-     const description = await modalManager.show(AssetUpdateDescriptionConfirmModal);
-     if (description) {
--      const ids = getOwnedAssetsWithWarning(assetMultiSelectManager.assets, authManager.user);
-+      const ids = getOwnedAssetsWithWarning(assets, authManager.user);
- 
-       try {
-         await updateAssets({ assetBulkUpdateDto: { ids, description } });
-diff --git a/web/src/lib/components/timeline/actions/ChangeLocationAction.svelte b/web/src/lib/components/timeline/actions/ChangeLocationAction.svelte
-index 15988cc5c..e54c7f599 100644
---- a/web/src/lib/components/timeline/actions/ChangeLocationAction.svelte
-+++ b/web/src/lib/components/timeline/actions/ChangeLocationAction.svelte
-@@ -17,12 +17,17 @@
-   let { menuItem = false }: Props = $props();
- 
-   const onAction = async () => {
-+    const assets = await assetMultiSelectManager.getAssetsForAction();
-+    if (!assets) {
-+      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+      return;
-+    }
-     const point = await modalManager.show(GeolocationPointPickerModal, {});
-     if (!point) {
-       return;
-     }
- 
--    const ids = getOwnedAssetsWithWarning(assetMultiSelectManager.assets, authManager.user);
-+    const ids = getOwnedAssetsWithWarning(assets, authManager.user);
- 
-     try {
-       await updateAssets({ assetBulkUpdateDto: { ids, latitude: point.lat, longitude: point.lng } });
 diff --git a/web/src/lib/components/timeline/actions/DeleteAssetsAction.svelte b/web/src/lib/components/timeline/actions/DeleteAssetsAction.svelte
-index 2640651b7..057b4c7e6 100644
+index 2640651..057b4c7 100644
 --- a/web/src/lib/components/timeline/actions/DeleteAssetsAction.svelte
 +++ b/web/src/lib/components/timeline/actions/DeleteAssetsAction.svelte
 @@ -1,11 +1,12 @@
@@ -903,15 +767,15 @@ index 2640651b7..057b4c7e6 100644
      if (force && $showDeleteModal) {
        const confirmed = await modalManager.show(AssetDeleteConfirmModal, { size: assets.length });
 diff --git a/web/src/lib/components/timeline/actions/DownloadAction.svelte b/web/src/lib/components/timeline/actions/DownloadAction.svelte
-index 4d49f994a..06f41cd26 100644
+index 436a554..7271865 100644
 --- a/web/src/lib/components/timeline/actions/DownloadAction.svelte
 +++ b/web/src/lib/components/timeline/actions/DownloadAction.svelte
 @@ -6,7 +6,7 @@
+   import { queryClient } from '#lib/queries/client.ts';
    import { handleDownloadAsset } from '#lib/services/asset.service.ts';
    import { downloadArchive } from '#lib/utils/asset-utils.ts';
-   import { getAssetInfo } from '@immich/sdk';
--  import { IconButton } from '@immich/ui';
-+  import { IconButton, toastManager } from '@immich/ui';
+-  import { IconButton, shortcut } from '@immich/ui';
++  import { IconButton, shortcut, toastManager } from '@immich/ui';
    import { mdiDownload } from '@mdi/js';
    import { t } from 'svelte-i18n';
  
@@ -927,39 +791,12 @@ index 4d49f994a..06f41cd26 100644
 +    }
      if (assets.length === 1) {
        assetMultiSelectManager.clear();
-       let asset = await getAssetInfo({ ...authManager.params, id: assets[0].id });
-diff --git a/web/src/lib/components/timeline/actions/FavoriteAction.svelte b/web/src/lib/components/timeline/actions/FavoriteAction.svelte
-index 29c96a9d1..faba26dd8 100644
---- a/web/src/lib/components/timeline/actions/FavoriteAction.svelte
-+++ b/web/src/lib/components/timeline/actions/FavoriteAction.svelte
-@@ -3,7 +3,7 @@
-   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-   import { toggleFavoriteAssets } from '#lib/services/asset.service.ts';
-   import type { OnFavorite } from '#lib/utils/actions.ts';
--  import { IconButton } from '@immich/ui';
-+  import { IconButton, toastManager } from '@immich/ui';
-   import { mdiHeartMinusOutline, mdiHeartOutline, mdiTimerSand } from '@mdi/js';
-   import { t } from 'svelte-i18n';
- 
-@@ -25,7 +25,12 @@
-     loading = true;
- 
-     try {
--      const assets = assetMultiSelectManager.ownedAssets.filter((asset) => asset.isFavorite !== isFavorite);
-+      const selectedAssets = await assetMultiSelectManager.getOwnedAssetsForAction();
-+      if (!selectedAssets) {
-+        toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+        return;
-+      }
-+      const assets = selectedAssets.filter((asset) => asset.isFavorite !== isFavorite);
-       await toggleFavoriteAssets(assets, isFavorite, onFavorite);
-       assetMultiSelectManager.clear();
-     } finally {
+       let asset = await queryClient.query(getAssetInfoQuery({ ...authManager.params, id: assets[0].id }));
 diff --git a/web/src/lib/components/timeline/actions/LinkLivePhotoAction.svelte b/web/src/lib/components/timeline/actions/LinkLivePhotoAction.svelte
-index 9fedd8389..7014b814e 100644
+index b39f396..b13ef8b 100644
 --- a/web/src/lib/components/timeline/actions/LinkLivePhotoAction.svelte
 +++ b/web/src/lib/components/timeline/actions/LinkLivePhotoAction.svelte
-@@ -69,7 +69,13 @@
+@@ -71,7 +71,13 @@
  </script>
  
  {#if menuItem}
@@ -974,7 +811,7 @@ index 9fedd8389..7014b814e 100644
  {/if}
  
  {#if !menuItem}
-@@ -83,6 +89,14 @@
+@@ -85,6 +91,14 @@
        onclick={() => {}}
      />
    {:else}
@@ -991,10 +828,10 @@ index 9fedd8389..7014b814e 100644
    {/if}
  {/if}
 diff --git a/web/src/lib/components/timeline/actions/RemoveFromSharedLinkAction.svelte b/web/src/lib/components/timeline/actions/RemoveFromSharedLinkAction.svelte
-index ddbda3252..dc10b3258 100644
+index c522567..5197252 100644
 --- a/web/src/lib/components/timeline/actions/RemoveFromSharedLinkAction.svelte
 +++ b/web/src/lib/components/timeline/actions/RemoveFromSharedLinkAction.svelte
-@@ -15,7 +15,12 @@
+@@ -14,7 +14,12 @@
    let { sharedLink = $bindable() }: Props = $props();
  
    const onAction = async () => {
@@ -1005,51 +842,53 @@ index ddbda3252..dc10b3258 100644
 +      return;
 +    }
 +    const assetIds = assets.map(({ id }) => id);
-     const success = await modalManager.showDialog({
-       title: $t('remove_assets_title'),
-       prompt: $t('remove_assets_shared_link_confirmation', { values: { count: assetIds.length } }),
+     await executeMutation(removeSharedLinkAssetsMutation, [{ id: sharedLink.id, assetIdsDto: { assetIds } }], {
+       confirm: {
+         title: $t('remove_assets_title'),
 diff --git a/web/src/lib/components/timeline/actions/SetVisibilityAction.svelte b/web/src/lib/components/timeline/actions/SetVisibilityAction.svelte
-index a559e9425..3373f774d 100644
+index 204549a..05cafae 100644
 --- a/web/src/lib/components/timeline/actions/SetVisibilityAction.svelte
 +++ b/web/src/lib/components/timeline/actions/SetVisibilityAction.svelte
-@@ -4,7 +4,7 @@
+@@ -5,7 +5,7 @@
+   import { executeMutation } from '#lib/queries/client.ts';
    import type { OnSetVisibility } from '#lib/utils/actions.ts';
-   import { handleError } from '#lib/utils/handle-error.ts';
-   import { AssetVisibility, updateAssets } from '@immich/sdk';
+   import { AssetVisibility } from '@immich/sdk';
 -  import { Button, modalManager } from '@immich/ui';
 +  import { Button, modalManager, toastManager } from '@immich/ui';
    import { mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
    import { t } from 'svelte-i18n';
  
-@@ -32,7 +32,12 @@
+@@ -31,8 +31,14 @@
+       return;
+     }
  
-     try {
-       loading = true;
--      const assetIds = assetMultiSelectManager.assets.map(({ id }) => id);
-+      const assets = await assetMultiSelectManager.getAssetsForAction();
-+      if (!assets) {
-+        toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+        return;
-+      }
-+      const assetIds = assets.map(({ id }) => id);
- 
-       await updateAssets({
-         assetBulkUpdateDto: {
++    const assets = await assetMultiSelectManager.getAssetsForAction();
++    if (!assets) {
++      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
++      return;
++    }
++
+     loading = true;
+-    const ids = assetMultiSelectManager.assets.map(({ id }) => id);
++    const ids = assets.map(({ id }) => id);
+     await executeMutation(
+       () => updateAssetsMutation({ error: { toast: 'errors.unable_to_save_settings' } }),
+       [{ assetBulkUpdateDto: { ids, visibility: unlock ? AssetVisibility.Timeline : AssetVisibility.Locked } }],
 diff --git a/web/src/lib/components/timeline/actions/TimelineKeyboardActions.svelte b/web/src/lib/components/timeline/actions/TimelineKeyboardActions.svelte
-index 710b1e4d1..2ee5e9703 100644
+index 58d503c..07beb6f 100644
 --- a/web/src/lib/components/timeline/actions/TimelineKeyboardActions.svelte
 +++ b/web/src/lib/components/timeline/actions/TimelineKeyboardActions.svelte
-@@ -21,7 +21,8 @@
+@@ -20,7 +20,8 @@
    import { handlePromiseError } from '#lib/utils.ts';
    import { deleteAssets } from '#lib/utils/actions.ts';
    import { selectAllAssets } from '#lib/utils/asset-utils.ts';
--  import { isModalOpen, modalManager } from '@immich/ui';
-+  import { isModalOpen, modalManager, toastManager } from '@immich/ui';
+-  import { modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
++  import { modalManager, shortcuts, toastManager, type ShortcutOptions } from '@immich/ui';
 +  import { t } from 'svelte-i18n';
    import { goto } from '$app/navigation';
  
    type Props = {
-@@ -34,8 +35,12 @@
+@@ -33,8 +34,12 @@
    let { timelineManager = $bindable(), assetInteraction, onEscape, scrollToAsset }: Props = $props();
  
    const trashOrDelete = async (forceRequested?: boolean) => {
@@ -1064,7 +903,7 @@ index 710b1e4d1..2ee5e9703 100644
  
      if ($showDeleteModal && force) {
        const confirmed = await modalManager.show(AssetDeleteConfirmModal, { size: selectedAssets.length });
-@@ -54,17 +59,25 @@
+@@ -53,17 +58,25 @@
    };
  
    const onDelete = () => {
@@ -1085,22 +924,22 @@ index 710b1e4d1..2ee5e9703 100644
    };
  
    const toggleFavoriteSelected = async () => {
--    const allAssets = assetInteraction.ownedAssets;
-+    const allAssets = await assetInteraction.getOwnedAssetsForAction();
-+    if (!allAssets) {
+-    const assets = assetInteraction.ownedAssets;
++    const assets = await assetInteraction.getOwnedAssetsForAction();
++    if (!assets) {
 +      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
 +      return;
 +    }
-     const isFavorite = allAssets.some((a) => !a.isFavorite);
-     const assetsToUpdate = allAssets.filter((asset) => asset.isFavorite !== isFavorite);
-     await toggleFavoriteAssets(assetsToUpdate, isFavorite);
+     await handleFavoriteAssets(
+       assets,
+       assets.some((asset) => !asset.isFavorite),
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
-index 583aa7627..0ba0f3251 100644
+index 3581da7..0d5e94d 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
-@@ -1,13 +1,37 @@
- import { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
+@@ -2,13 +2,37 @@ import { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manage
  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+ import { queryClient } from '#lib/queries/client.ts';
  import { factory } from '#test/unit/factories.ts';
 -import { AssetVisibility } from '@immich/sdk';
 +import { AssetVisibility, getStack, type StackResponseDto } from '@immich/sdk';
@@ -1137,9 +976,9 @@ index 583aa7627..0ba0f3251 100644
    });
  
    it('calculates derived values from selection', () => {
-@@ -40,4 +64,296 @@ describe('AssetMultiSelectManager', () => {
+@@ -41,4 +65,296 @@ describe('AssetMultiSelectManager', () => {
      cleanup();
-     authManager.reset();
+     queryClient.clear();
    });
 +
 +  it('keeps a stack primary-only until whole-stack selection is enabled', async () => {
@@ -1435,7 +1274,7 @@ index 583aa7627..0ba0f3251 100644
 +  });
  });
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-index bad76d96b..1067c0fef 100644
+index ffee064..5d41080 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 @@ -1,16 +1,26 @@
@@ -1447,7 +1286,7 @@ index bad76d96b..1067c0fef 100644
 +import { AssetVisibility, getStack } from '@immich/sdk';
  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
  
- export type AssetMultiSelectOptions = {
+ type AssetMultiSelectOptions = {
    resetOnNavigate?: boolean;
  };
 +
@@ -1705,7 +1544,7 @@ index bad76d96b..1067c0fef 100644
  export const assetMultiSelectManager = new AssetMultiSelectManager({ resetOnNavigate: true });
 diff --git a/web/src/lib/services/asset.service.spec.ts b/web/src/lib/services/asset.service.spec.ts
 new file mode 100644
-index 000000000..2821e8213
+index 0000000..2821e82
 --- /dev/null
 +++ b/web/src/lib/services/asset.service.spec.ts
 @@ -0,0 +1,42 @@
@@ -1752,11 +1591,11 @@ index 000000000..2821e8213
 +  });
 +});
 diff --git a/web/src/lib/services/asset.service.ts b/web/src/lib/services/asset.service.ts
-index 1237325f8..338f02e93 100644
+index 9f38132..88dac07 100644
 --- a/web/src/lib/services/asset.service.ts
 +++ b/web/src/lib/services/asset.service.ts
-@@ -67,12 +67,31 @@ import { get } from 'svelte/store';
- import { goto } from '$app/navigation';
+@@ -86,12 +86,31 @@ import { type MessageFormatter } from 'svelte-i18n';
+ import { get } from 'svelte/store';
  
  export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseDto) => {
 -  const assetIds = assetMultiSelectManager.assets.map((asset) => asset.id);
@@ -1789,7 +1628,7 @@ index 1237325f8..338f02e93 100644
      assetMultiSelectManager.clear();
    };
  
-@@ -80,7 +99,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+@@ -99,7 +118,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
      title: $t('add_to_album'),
      icon: mdiPlus,
      shortcuts: [{ key: 'l' }],
@@ -1803,20 +1642,79 @@ index 1237325f8..338f02e93 100644
    };
  
    const Archive: ActionItem = {
-@@ -89,7 +113,11 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+@@ -107,20 +131,27 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+     icon: mdiArchiveArrowDownOutline,
      shortcuts: [{ key: 'a', shift: true }],
      $if: () => assetMultiSelectManager.isAllUserOwned && !assetMultiSelectManager.isAllArchived,
+-    onAction: () =>
+-      handleSetVisibility(
+-        ownedAssets.filter((asset) => asset.visibility !== AssetVisibility.Archive),
+-        AssetVisibility.Archive,
+-      ),
++    onAction: async () => {
++      const assets = await getSelectedAssets(true);
++      if (assets) {
++        await handleSetVisibility(
++          assets.filter((asset) => asset.visibility !== AssetVisibility.Archive),
++          AssetVisibility.Archive,
++        );
++      }
++    },
+   };
+ 
+   const ChangeDate: ActionItem = {
+     title: $t('change_date'),
+     icon: mdiCalendarEditOutline,
      onAction: async () => {
--      const assets = ownedAssets.filter((asset) => asset.visibility !== AssetVisibility.Archive);
-+      const selectedAssets = await getSelectedAssets(true);
-+      if (!selectedAssets) {
+-      const initialDate =
+-        ownedAssets.length === 1 ? fromTimelinePlainDateTime(ownedAssets[0].localDateTime) : DateTime.now();
+-      if (await modalManager.show(AssetSelectionChangeDateModal, { initialDate, assets: ownedAssets })) {
++      const assets = await getSelectedAssets(true);
++      if (!assets) {
 +        return;
 +      }
-+      const assets = selectedAssets.filter((asset) => asset.visibility !== AssetVisibility.Archive);
-       if (await handleSetVisibility(assets, AssetVisibility.Archive)) {
++      const initialDate = assets.length === 1 ? fromTimelinePlainDateTime(assets[0].localDateTime) : DateTime.now();
++      if (await modalManager.show(AssetSelectionChangeDateModal, { initialDate, assets })) {
          assetMultiSelectManager.clear();
        }
-@@ -99,7 +127,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+     },
+@@ -130,12 +161,16 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+     title: $t('change_description'),
+     icon: mdiText,
+     onAction: async () => {
++      const assets = await getSelectedAssets();
++      if (!assets) {
++        return;
++      }
+       const description = (await modalManager.show(AssetUpdateDescriptionConfirmModal, {})) as string | undefined;
+       if (!description) {
+         return;
+       }
+ 
+-      const ids = getOwnedAssetsWithWarning(assetMultiSelectManager.assets, authManager.user);
++      const ids = getOwnedAssetsWithWarning(assets, authManager.user);
+       await executeMutation(
+         () => updateAssetsMutation({ error: { toast: 'errors.unable_to_change_description' } }),
+         [{ assetBulkUpdateDto: { ids, description } }],
+@@ -148,12 +183,16 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+     title: $t('change_location'),
+     icon: mdiMapMarkerMultipleOutline,
+     onAction: async () => {
++      const assets = await getSelectedAssets();
++      if (!assets) {
++        return;
++      }
+       const point = (await modalManager.show(GeolocationPointPickerModal, {})) as LatLng | undefined;
+       if (!point) {
+         return;
+       }
+ 
+-      const ids = getOwnedAssetsWithWarning(assetMultiSelectManager.assets, authManager.user);
++      const ids = getOwnedAssetsWithWarning(assets, authManager.user);
+       await executeMutation(
+         () => updateAssetsMutation({ success: { toast: true }, error: { toast: 'errors.unable_to_update_location' } }),
+         [{ assetBulkUpdateDto: { ids, latitude: point.lat, longitude: point.lng } }],
+@@ -165,14 +204,24 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
    const CreateSharedLink: ActionItem = {
      title: $t('share'),
      icon: mdiShareVariantOutline,
@@ -1829,8 +1727,21 @@ index 1237325f8..338f02e93 100644
 +    },
    };
  
+   const Favorite: ActionItem = {
+     title: $t('to_favorite'),
+     icon: mdiHeartOutline,
+     $if: () => assetMultiSelectManager.isAllUserOwned && !assetMultiSelectManager.isAllFavorite,
+-    onAction: () => handleFavoriteAssets(ownedAssets, true),
++    onAction: async () => {
++      const assets = await getSelectedAssets(true);
++      if (assets) {
++        await handleFavoriteAssets(assets, true);
++      }
++    },
+   };
+ 
    const RemoveFromAlbum: ActionItem = {
-@@ -107,7 +140,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+@@ -180,7 +229,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
      icon: mdiImageRemoveOutline,
      shortcuts: [{ key: 'l', shift: true }],
      $if: () => !!album && (isAlbumOwner || assetMultiSelectManager.isAllUserOwned),
@@ -1844,7 +1755,7 @@ index 1237325f8..338f02e93 100644
    };
  
    const Tag: ActionItem = {
-@@ -115,7 +153,8 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+@@ -188,7 +242,8 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
      icon: mdiTagMultipleOutline,
      $if: () => authManager.preferences.tags.enabled && assetMultiSelectManager.isAllUserOwned,
      onAction: async () => {
@@ -1854,18 +1765,35 @@ index 1237325f8..338f02e93 100644
          assetMultiSelectManager.clear();
        }
      },
-@@ -128,7 +167,8 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+@@ -200,14 +255,24 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
+     icon: mdiArchiveArrowUpOutline,
      shortcuts: [{ key: 'a', shift: true }],
      $if: () => assetMultiSelectManager.isAllUserOwned && assetMultiSelectManager.isAllArchived,
-     onAction: async () => {
--      if (await handleSetVisibility(ownedAssets, AssetVisibility.Timeline)) {
+-    onAction: () => handleSetVisibility(ownedAssets, AssetVisibility.Timeline),
++    onAction: async () => {
 +      const assets = await getSelectedAssets(true);
-+      if (assets && (await handleSetVisibility(assets, AssetVisibility.Timeline))) {
-         assetMultiSelectManager.clear();
-       }
-     },
++      if (assets) {
++        await handleSetVisibility(assets, AssetVisibility.Timeline);
++      }
++    },
+   };
+ 
+   const Unfavorite: ActionItem = {
+     title: $t('remove_from_favorites'),
+     icon: mdiHeartMinusOutline,
+     $if: () => assetMultiSelectManager.isAllUserOwned && assetMultiSelectManager.isAllFavorite,
+-    onAction: () => handleFavoriteAssets(ownedAssets, false),
++    onAction: async () => {
++      const assets = await getSelectedAssets(true);
++      if (assets) {
++        await handleFavoriteAssets(assets, false);
++      }
++    },
+   };
+ 
+   const RefreshFacesJob: ActionItem = {
 diff --git a/web/src/lib/services/stack.service.ts b/web/src/lib/services/stack.service.ts
-index 0bfaa45a0..ec4e61101 100644
+index 8466623..b15bba0 100644
 --- a/web/src/lib/services/stack.service.ts
 +++ b/web/src/lib/services/stack.service.ts
 @@ -31,14 +31,15 @@ export const getStackBulkActions = ($t: MessageFormatter) => {
@@ -1887,10 +1815,10 @@ index 0bfaa45a0..ec4e61101 100644
    };
  
 diff --git a/web/src/lib/utils/asset-utils.ts b/web/src/lib/utils/asset-utils.ts
-index ff397f179..eb0080e63 100644
+index a703508..b7d8dd1 100644
 --- a/web/src/lib/utils/asset-utils.ts
 +++ b/web/src/lib/utils/asset-utils.ts
-@@ -246,6 +246,7 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
+@@ -200,6 +200,7 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
    assetInteraction.selectAll = true;
  
    try {
@@ -1898,7 +1826,7 @@ index ff397f179..eb0080e63 100644
      for (const timelineMonth of timelineManager.months) {
        if (!timelineMonth.isLoaded) {
          await timelineManager.loadTimelineMonth(timelineMonth.yearMonth);
-@@ -255,12 +256,20 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
+@@ -209,12 +210,20 @@ export const selectAllAssets = async (timelineManager: TimelineManager, assetInt
          assetInteraction.clear();
          break; // Cancelled
        }
@@ -1921,25 +1849,25 @@ index ff397f179..eb0080e63 100644
      const $t = get(t);
      handleError(error, $t('errors.error_selecting_all_assets'));
 diff --git a/web/src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/RestoreAction.svelte b/web/src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/RestoreAction.svelte
-index 9edada347..f51021067 100644
+index 88edd0d..9118b6f 100644
 --- a/web/src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/RestoreAction.svelte
 +++ b/web/src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/RestoreAction.svelte
-@@ -19,7 +19,12 @@
-     loading = true;
+@@ -17,7 +17,12 @@
+   const restoreAssets = createMutation(restoreAssetsMutation);
  
-     try {
--      const ids = assetMultiSelectManager.assets.map((a) => a.id);
-+      const assets = await assetMultiSelectManager.getAssetsForAction();
-+      if (!assets) {
-+        toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+        return;
-+      }
-+      const ids = assets.map((asset) => asset.id);
-       await restoreAssets({ bulkIdsDto: { ids } });
-       onRestore?.(ids);
-       toastManager.primary($t('assets_restored_count', { values: { count: ids.length } }));
+   const handleRestore = async () => {
+-    const ids = assetMultiSelectManager.assets.map((a) => a.id);
++    const assets = await assetMultiSelectManager.getAssetsForAction();
++    if (!assets) {
++      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
++      return;
++    }
++    const ids = assets.map((asset) => asset.id);
+     await restoreAssets
+       .mutateAsync([{ bulkIdsDto: { ids } }])
+       .then(() => {
 diff --git a/web/src/routes/auth/login/+page.svelte b/web/src/routes/auth/login/+page.svelte
-index f3611e12f..367b3b891 100644
+index d134bae..796f509 100644
 --- a/web/src/routes/auth/login/+page.svelte
 +++ b/web/src/routes/auth/login/+page.svelte
 @@ -1,5 +1,6 @@
@@ -1947,9 +1875,9 @@ index f3611e12f..367b3b891 100644
    import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
 +  import ThirdPartySourceLink from '#lib/components/shared-components/ThirdPartySourceLink.svelte';
    import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-   import { MutationCancelledError, createPreloadedQuery } from '#lib/queries/client.ts';
-   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
-@@ -232,4 +233,7 @@
+   import { loginMutation } from '#lib/queries/auth.query.ts';
+   import { MutationCancelledError, createMutation, createPreloadedQuery } from '#lib/queries/client.ts';
+@@ -220,4 +221,7 @@
        <Alert color="warning" title={$t('login_has_been_disabled')} />
      {/if}
    </Stack>
@@ -1958,10 +1886,10 @@ index f3611e12f..367b3b891 100644
 +  </div>
  </AuthPageLayout>
 diff --git a/web/vite.config.ts b/web/vite.config.ts
-index f8f331244..960314819 100644
+index 49da493..efdd9df 100644
 --- a/web/vite.config.ts
 +++ b/web/vite.config.ts
-@@ -88,6 +88,7 @@ const proxy: Record<string, string | ProxyOptions> = {
+@@ -121,6 +121,7 @@ const proxy: Record<string, string | ProxyOptions> = {
  dotenv.config({ quiet: true });
  process.env.PUBLIC_IMMICH_BUY_HOST = process.env.PUBLIC_IMMICH_BUY_HOST || 'https://buy.immich.app';
  process.env.PUBLIC_IMMICH_PAY_HOST = process.env.PUBLIC_IMMICH_PAY_HOST || 'https://pay.futo.org';
@@ -1970,4 +1898,4 @@ index f8f331244..960314819 100644
  export default defineConfig({
    build: {
 
-base-commit: 0715bcf8dab4b91118d6184479e2be2767ef8294
+base-commit: 5442733f593aea9b5e826e476fc23ec2e21408da

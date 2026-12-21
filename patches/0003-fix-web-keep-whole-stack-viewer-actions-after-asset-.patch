@@ -13,15 +13,12 @@ now falls back to the stack the viewer loaded.
 The marked-set E2E test also waits for the viewer to show the next asset
 before marking it.
 ---
- e2e/src/specs/web/stack-selection.e2e-spec.ts |  3 +++
- .../asset-viewer/AssetViewerNavBar.svelte     | 22 +++++++++++++++----
- .../asset-viewer/actions/ArchiveAction.svelte | 16 +++++++++-----
- .../asset-viewer/actions/DeleteAction.spec.ts | 18 +++++++++++++++
- .../asset-viewer/actions/DeleteAction.svelte  | 16 +++++++++-----
- 5 files changed, 59 insertions(+), 16 deletions(-)
+ e2e/src/specs/web/stack-selection.e2e-spec.ts         |  3 +++
+ .../components/asset-viewer/AssetViewerNavBar.svelte  | 11 +++++++++--
+ 2 files changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index 0b8d16af7..3254938bf 100644
+index 0b8d16a..3254938 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -536,7 +536,10 @@ test.describe('Asset viewer selection', () => {
@@ -36,10 +33,10 @@ index 0b8d16af7..3254938bf 100644
      await expect(viewerSelection(page).getByText('2 selected', { exact: true })).toBeVisible();
      await expect(viewerSelection(page).getByRole('button', { name: 'Trash 2' })).toBeVisible();
 diff --git a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte b/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
-index 45e64db53..1f217ae3b 100644
+index a625c54..11dba71 100644
 --- a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
 +++ b/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
-@@ -82,7 +82,14 @@
+@@ -69,7 +69,14 @@
      onAction: () => setPlayOriginalVideo(!isPlayingOriginalVideo),
    });
  
@@ -55,153 +52,12 @@ index 45e64db53..1f217ae3b 100644
    const StackActions = $derived(getStackActions($t, stack, asset));
    const sharedLink = getSharedLink();
    const showSelectionControls = $derived(selectable && authManager.authenticated && !sharedLink);
-@@ -97,7 +104,14 @@
-   <div class="dark flex items-center gap-1">
+@@ -84,7 +91,7 @@
+   <div class="dark pointer-events-auto flex items-center gap-1">
      <ActionButton action={Close} />
      {#if showSelectionControls}
--      <ViewerSelectionControls {asset} {album} {preAction} {onAction} {onUndoDelete} {selectionActions} />
-+      <ViewerSelectionControls
-+        asset={{ ...asset, stack: stackSummary }}
-+        {album}
-+        {preAction}
-+        {onAction}
-+        {onUndoDelete}
-+        {selectionActions}
-+      />
+-      <ViewerSelectionControls {asset} {album} />
++      <ViewerSelectionControls asset={{ ...asset, stack: stackSummary }} {album} />
      {/if}
    </div>
  
-@@ -129,7 +143,7 @@
-     <ActionButton action={Actions.Edit} />
- 
-     {#if isOwner}
--      <DeleteAction {asset} {onAction} {preAction} {onUndoDelete} />
-+      <DeleteAction {asset} {stackSummary} {onAction} {preAction} {onUndoDelete} />
-     {/if}
- 
-     {#if !sharedLink}
-@@ -164,7 +178,7 @@
-         <ActionMenuItem action={Actions.SetProfilePicture} />
- 
-         {#if isOwner && !isLocked}
--          <ArchiveAction {asset} {onAction} {preAction} />
-+          <ArchiveAction {asset} {stackSummary} {onAction} {preAction} />
-         {/if}
-         <ActionMenuItem action={Actions.ViewInTimeline} />
-         <ActionMenuItem action={Actions.ViewSimilar} />
-diff --git a/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte b/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-index 5dc319b4b..1079899fb 100644
---- a/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-+++ b/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-@@ -9,7 +9,7 @@
-   import { handleSetVisibility } from '#lib/services/asset.service.ts';
-   import { toggleArchive } from '#lib/utils/asset-utils.ts';
-   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
--  import { AssetVisibility, getAssetInfo, type AssetResponseDto } from '@immich/sdk';
-+  import { AssetVisibility, getAssetInfo, type AssetResponseDto, type AssetStackResponseDto } from '@immich/sdk';
-   import { toastManager } from '@immich/ui';
-   import { mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline } from '@mdi/js';
-   import { t } from 'svelte-i18n';
-@@ -18,20 +18,24 @@
-     asset: AssetResponseDto;
-     onAction: OnAction;
-     preAction: PreAction;
-+    /** The stack of the asset on screen, when the asset itself carries no stack summary. */
-+    stackSummary?: AssetStackResponseDto;
-   }
- 
--  let { asset, onAction, preAction }: Props = $props();
-+  let { asset, onAction, preAction, stackSummary }: Props = $props();
- 
--  const stackCount = $derived(
--    assetMultiSelectManager.selectWholeStack && asset.stack ? asset.stack.assetCount : undefined,
--  );
-+  const stackRef = $derived(asset.stack ?? stackSummary);
-+  const stackCount = $derived(assetMultiSelectManager.selectWholeStack && stackRef ? stackRef.assetCount : undefined);
-   const text = $derived.by(() => {
-     const action = asset.isArchived ? $t('unarchive') : $t('to_archive');
-     return stackCount ? $t('whole_stack_action', { values: { action, count: stackCount } }) : action;
-   });
- 
-   const onArchiveStack = async () => {
--    const assets = await assetMultiSelectManager.getStackAssetsForAction(toTimelineAsset(asset));
-+    const assets = await assetMultiSelectManager.getStackAssetsForAction({
-+      ...toTimelineAsset(asset),
-+      stack: stackRef ?? null,
-+    });
-     if (!assets) {
-       toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-       return;
-diff --git a/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts b/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
-index 7dc796c78..ff9d18f30 100644
---- a/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
-+++ b/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
-@@ -49,6 +49,24 @@ describe('DeleteAction component', () => {
-       expect(preAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'trash', assetIds }));
-     });
- 
-+    it('uses the loaded stack when an asset update dropped the stack summary', async () => {
-+      const members = factory.many(3, () => factory.timelineAsset());
-+      const resolve = vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(members);
-+      const updatedAsset = { ...asset, stack: undefined };
-+      const screen = await renderWithTooltips(DeleteAction, {
-+        asset: updatedAsset,
-+        stackSummary: stackRef,
-+        onAction: vi.fn(),
-+        preAction: vi.fn(),
-+      });
-+
-+      await screen.getByLabelText('whole_stack_action').click();
-+
-+      await vi.waitFor(() => expect(deleteAssets).toHaveBeenCalled());
-+      expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ id: asset.id, stack: stackRef }));
-+      expect(vi.mocked(deleteAssets).mock.calls[0][2]).toEqual(members);
-+    });
-+
-     it('deletes nothing when the stack lookup fails', async () => {
-       vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(undefined);
-       const preAction = vi.fn();
-diff --git a/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte b/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-index cc5d64e3a..b3e262adc 100644
---- a/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-+++ b/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-@@ -8,7 +8,7 @@
-   import { deleteAssets as deleteAssetsUtil, type OnUndoDelete } from '#lib/utils/actions.ts';
-   import { handleError } from '#lib/utils/handle-error.ts';
-   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
--  import { deleteAssets, type AssetResponseDto } from '@immich/sdk';
-+  import { deleteAssets, type AssetResponseDto, type AssetStackResponseDto } from '@immich/sdk';
-   import { IconButton, modalManager, toastManager } from '@immich/ui';
-   import { mdiDeleteForeverOutline, mdiDeleteOutline } from '@mdi/js';
-   import { t } from 'svelte-i18n';
-@@ -19,21 +19,25 @@
-     onAction: OnAction;
-     preAction: PreAction;
-     onUndoDelete?: OnUndoDelete;
-+    /** The stack of the asset on screen, when the asset itself carries no stack summary. */
-+    stackSummary?: AssetStackResponseDto;
-   }
- 
--  let { asset, onAction, preAction, onUndoDelete = undefined }: Props = $props();
-+  let { asset, onAction, preAction, onUndoDelete = undefined, stackSummary }: Props = $props();
- 
-   const forceDefault = $derived(asset.isTrashed || !featureFlagsManager.value.trash);
--  const stackCount = $derived(
--    assetMultiSelectManager.selectWholeStack && asset.stack ? asset.stack.assetCount : undefined,
--  );
-+  const stackRef = $derived(asset.stack ?? stackSummary);
-+  const stackCount = $derived(assetMultiSelectManager.selectWholeStack && stackRef ? stackRef.assetCount : undefined);
-   const label = $derived.by(() => {
-     const action = forceDefault ? $t('permanently_delete') : $t('delete');
-     return stackCount ? $t('whole_stack_action', { values: { action, count: stackCount } }) : action;
-   });
- 
-   const trashOrDeleteStack = async (forceRequest?: boolean) => {
--    const assets = await assetMultiSelectManager.getStackAssetsForAction(toTimelineAsset(asset));
-+    const assets = await assetMultiSelectManager.getStackAssetsForAction({
-+      ...toTimelineAsset(asset),
-+      stack: stackRef ?? null,
-+    });
-     if (!assets) {
-       toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-       return;
