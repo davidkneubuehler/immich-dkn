@@ -74,7 +74,7 @@ index 0000000..9236b15
 +});
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 new file mode 100644
-index 0000000..91548d5
+index 0000000..ef1202f
 --- /dev/null
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -0,0 +1,324 @@
@@ -309,7 +309,7 @@ index 0000000..91548d5
 +    await tagInput.fill(tag.value);
 +    await page.getByRole('option', { name: tag.value }).click();
 +    const tagRequest = page.waitForRequest((request) => request.url().endsWith('/api/tags/assets'));
-+    await page.getByRole('button', { name: 'Tag assets' }).click();
++    await page.getByRole('dialog').getByRole('button', { name: 'Save tags', exact: true }).click();
 +    expect(await getRequestBody(tagRequest)).toEqual({ tagIds: [tag.id], assetIds: fixture.stackOne });
 +    await expect.poll(() => getTagStates(admin.accessToken, fixture.stackOne)).toEqual([[tag.id], [tag.id]]);
 +

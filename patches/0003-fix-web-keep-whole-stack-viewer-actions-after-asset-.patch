@@ -21,7 +21,7 @@ before marking it.
  3 files changed, 18 insertions(+), 5 deletions(-)
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index 67d23ae..739b2b8 100644
+index 9d7eb27..a0b1c8e 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -539,7 +539,10 @@ test.describe('Asset viewer selection', () => {

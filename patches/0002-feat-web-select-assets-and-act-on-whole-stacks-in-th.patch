@@ -37,7 +37,7 @@ viewer actions behave as upstream.
  create mode 100644 web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index 91548d5..67d23ae 100644
+index ef1202f..9d7eb27 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -1,7 +1,7 @@
