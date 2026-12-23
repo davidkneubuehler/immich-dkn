@@ -21,27 +21,23 @@ viewer actions behave as upstream.
 ---
  e2e/src/specs/web/stack-selection.e2e-spec.ts | 275 +++++++++++++++++-
  i18n/en.json                                  |   6 +
- .../asset-viewer/AssetViewer.svelte           |  19 +-
- .../asset-viewer/AssetViewerNavBar.svelte     |  12 +-
- .../ViewerSelectionControls.svelte            | 199 +++++++++++++
- .../asset-viewer/actions/ArchiveAction.svelte |  42 ++-
- .../asset-viewer/actions/DeleteAction.spec.ts |  64 ++++
- .../asset-viewer/actions/DeleteAction.svelte  |  36 ++-
- .../components/asset-viewer/actions/action.ts |  14 +-
- .../gallery-viewer/GalleryViewer.svelte       |  57 +++-
- .../lib/components/timeline/Timeline.svelte   |  16 +-
- .../timeline/TimelineAssetViewer.svelte       |  55 +++-
+ .../asset-viewer/AssetViewer.svelte           |  19 ++
+ .../asset-viewer/AssetViewerNavBar.svelte     |   9 +-
+ .../ViewerSelectionControls.svelte            | 175 +++++++++++
+ .../gallery-viewer/GalleryViewer.svelte       |  44 ++-
+ .../lib/components/timeline/Timeline.svelte   |  24 +-
+ .../timeline/TimelineAssetViewer.svelte       |  43 ++-
  .../asset-multi-select-manager.svelte.spec.ts |  96 ++++++
  .../asset-multi-select-manager.svelte.ts      |  41 ++-
+ .../managers/asset-viewer-manager.svelte.ts   |   8 +-
  web/src/lib/modals/ShortcutsModal.svelte      |   3 +
- web/src/lib/services/asset.service.spec.ts    | 100 ++++++-
- web/src/lib/services/asset.service.ts         |  87 +++++-
- 17 files changed, 1084 insertions(+), 38 deletions(-)
+ web/src/lib/services/asset.service.spec.ts    | 142 ++++++++-
+ web/src/lib/services/asset.service.ts         | 212 ++++++++++++--
+ 14 files changed, 1051 insertions(+), 46 deletions(-)
  create mode 100644 web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte
- create mode 100644 web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
 
 diff --git a/e2e/src/specs/web/stack-selection.e2e-spec.ts b/e2e/src/specs/web/stack-selection.e2e-spec.ts
-index fe641a464..0b8d16af7 100644
+index ef1202f..9d7eb27 100644
 --- a/e2e/src/specs/web/stack-selection.e2e-spec.ts
 +++ b/e2e/src/specs/web/stack-selection.e2e-spec.ts
 @@ -1,7 +1,7 @@
@@ -70,7 +66,7 @@ index fe641a464..0b8d16af7 100644
    await expect(page.getByText('2 selected')).toBeVisible();
  };
  
-@@ -319,3 +324,265 @@ test.describe('Stack selection', () => {
+@@ -322,3 +327,265 @@ test.describe('Stack selection', () => {
      await expect(page.getByText('1 selected')).toBeVisible();
    });
  });
@@ -337,10 +333,10 @@ index fe641a464..0b8d16af7 100644
 +  });
 +});
 diff --git a/i18n/en.json b/i18n/en.json
-index c7b93e86c..846e924be 100644
+index de01b9a..e0a5143 100644
 --- a/i18n/en.json
 +++ b/i18n/en.json
-@@ -898,6 +898,7 @@
+@@ -925,6 +925,7 @@
    "deleted_shared_link": "Deleted shared link",
    "description": "Description",
    "deselect_all": "Deselect All",
@@ -348,7 +344,7 @@ index c7b93e86c..846e924be 100644
    "details": "Details",
    "direction": "Direction",
    "disable": "Disable",
-@@ -1702,6 +1703,7 @@
+@@ -1727,6 +1728,7 @@
    "permanently_delete": "Permanently delete",
    "permanently_delete_assets_count": "Permanently delete {count, plural, one {asset} other {assets}}",
    "permanently_delete_assets_prompt": "Are you sure you want to permanently delete {count, plural, one {this asset?} other {these <b>#</b> assets?}} This will also remove {count, plural, one {it from its} other {them from their}} album(s).",
@@ -356,7 +352,7 @@ index c7b93e86c..846e924be 100644
    "permanently_deleted_asset": "Permanently deleted asset",
    "permanently_deleted_assets_count": "Permanently deleted {count, plural, one {# asset} other {# assets}}",
    "permission": "Permission",
-@@ -1984,6 +1986,7 @@
+@@ -2012,6 +2014,7 @@
    "select_albums": "Select albums",
    "select_all": "Select all",
    "select_all_duplicates": "Select all duplicates",
@@ -364,15 +360,15 @@ index c7b93e86c..846e924be 100644
    "select_avatar_color": "Select avatar color",
    "select_count": "{count, plural, one {Select #} other {Select #}}",
    "select_cutoff_date": "Select cutoff date",
-@@ -2003,6 +2006,7 @@
+@@ -2031,6 +2034,7 @@
    "selected_count": "{count, plural, other {# selected}}",
-   "selected_gps_coordinates": "Selected GPS Coordinates",
+   "selected_gps_location": "Selected Location",
    "selected_stack_members_included": "{count, plural, one {# hidden stack member included} other {# hidden stack members included}}",
 +  "selection_actions": "Selection actions",
    "send_message": "Send message",
    "send_welcome_email": "Send welcome email",
    "server_endpoint": "Server Endpoint",
-@@ -2264,6 +2268,7 @@
+@@ -2297,6 +2301,7 @@
    "trash_count": "Trash {count, number}",
    "trash_delete_asset": "Trash/Delete Asset",
    "trash_no_results_message": "Trashed photos and videos will show up here.",
@@ -380,7 +376,7 @@ index c7b93e86c..846e924be 100644
    "trash_page_delete_all": "Delete All",
    "trash_page_info": "Trashed items will be permanently deleted after {days} days",
    "trashed_items_will_be_permanently_deleted_after": "Trashed items will be permanently deleted after {days, plural, one {# day} other {# days}}.",
-@@ -2404,6 +2409,7 @@
+@@ -2439,6 +2444,7 @@
    "whats_new_settings_subtitle": "See what's new in Immich",
    "whats_new_version": "Version {version}",
    "when": "When",
@@ -389,72 +385,74 @@ index c7b93e86c..846e924be 100644
    "width": "Width",
    "wifi_name": "Wi-Fi Name",
 diff --git a/web/src/lib/components/asset-viewer/AssetViewer.svelte b/web/src/lib/components/asset-viewer/AssetViewer.svelte
-index c326a678c..95c27c208 100644
+index 7ddd562..5cf883c 100644
 --- a/web/src/lib/components/asset-viewer/AssetViewer.svelte
 +++ b/web/src/lib/components/asset-viewer/AssetViewer.svelte
-@@ -6,7 +6,12 @@
-   import { preloadManager } from '#lib/components/asset-viewer/PreloadManager.svelte.ts';
-   import NextAssetAction from '#lib/components/asset-viewer/actions/NextAssetAction.svelte';
-   import PreviousAssetAction from '#lib/components/asset-viewer/actions/PreviousAssetAction.svelte';
--  import type { Action, OnAction, PreAction } from '#lib/components/asset-viewer/actions/action.ts';
-+  import {
-+    getActionAssetIds,
-+    type Action,
-+    type OnAction,
-+    type PreAction,
-+  } from '#lib/components/asset-viewer/actions/action.ts';
-   import { AssetAction, ProjectionType } from '#lib/constants.ts';
-   import { activityManager } from '#lib/managers/activity-manager.svelte.ts';
-   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
-@@ -37,7 +42,7 @@
+@@ -34,8 +34,10 @@
+   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
+   import {
+     AssetTypeEnum,
++    AssetVisibility,
+     ReactionType,
+     type AlbumResponseDto,
++    type AssetBulkUpdateDto,
+     type AssetResponseDto,
+     type PersonResponseDto,
      type StackResponseDto,
-   } from '@immich/sdk';
-   import { CommandPaletteDefaultProvider } from '@immich/ui';
--  import { onDestroy, onMount, untrack } from 'svelte';
-+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
-   import type { SwipeCustomEvent } from 'svelte-gestures';
-   import { t } from 'svelte-i18n';
-   import { fly } from 'svelte/transition';
-@@ -74,6 +79,10 @@
-     onUndoDelete?: OnUndoDelete;
+@@ -76,6 +78,8 @@
+     onAssetChange?: (asset: AssetResponseDto) => void;
      onClose?: (assetId: string) => void;
      onRandom?: () => Promise<{ id: string } | undefined>;
 +    /** Lets the viewer mark assets in the shared multi-select selection. */
 +    selectable?: boolean;
-+    /** Host-specific actions on the marked assets, shown in the viewer's selection menu. */
-+    selectionActions?: Snippet;
    }
  
    let {
-@@ -89,6 +98,8 @@
-     onUndoDelete,
+@@ -88,6 +92,7 @@
+     onAssetChange,
      onClose,
      onRandom,
 +    selectable = false,
-+    selectionActions,
    }: Props = $props();
  
    const {
-@@ -354,7 +365,7 @@
-     switch (action.type) {
-       case AssetAction.DELETE:
-       case AssetAction.TRASH: {
--        eventManager.emit('AssetsDelete', [asset.id]);
-+        eventManager.emit('AssetsDelete', getActionAssetIds(action) ?? [asset.id]);
-         break;
-       }
-       case AssetAction.RATING: {
-@@ -525,6 +536,8 @@
+@@ -164,6 +169,18 @@
+     }
+   };
+ 
++  // Bulk updates, such as whole-stack or marked-set actions, can include the asset on screen.
++  const onAssetsUpdate = ({ ids, isFavorite, visibility }: AssetBulkUpdateDto) => {
++    if (!ids.includes(asset.id)) {
++      return;
++    }
++    onAssetUpdate({
++      ...asset,
++      ...(isFavorite !== undefined && { isFavorite }),
++      ...(visibility !== undefined && { visibility, isArchived: visibility === AssetVisibility.Archive }),
++    });
++  };
++
+   const onAssetsRestore = (assetIds: string[]) => {
+     if (assetIds.includes(asset.id)) {
+       onAssetUpdate({ ...asset, isTrashed: false });
+@@ -459,6 +476,7 @@
+ <CommandPaletteDefaultProvider name={$t('assets')} actions={[Tag, TagPeople]} />
+ <OnEvents
+   {onAssetUpdate}
++  {onAssetsUpdate}
+   {onAssetsRestore}
+   {onAssetsUndoArchive}
+   {onStackDelete}
+@@ -491,6 +509,7 @@
          onClose={onClose ? () => onClose(stack?.primaryAssetId ?? asset.id) : undefined}
          {isPlayingOriginalVideo}
          {setPlayOriginalVideo}
 +        {selectable}
-+        {selectionActions}
        />
      </div>
    {/if}
 diff --git a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte b/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
-index b0c3b3a7c..45e64db53 100644
+index a5284eb..a625c54 100644
 --- a/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
 +++ b/web/src/lib/components/asset-viewer/AssetViewerNavBar.svelte
 @@ -1,6 +1,7 @@
@@ -462,36 +460,26 @@ index b0c3b3a7c..45e64db53 100644
    import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
    import LoadingDots from '#lib/components/LoadingDots.svelte';
 +  import ViewerSelectionControls from '#lib/components/asset-viewer/ViewerSelectionControls.svelte';
-   import ArchiveAction from '#lib/components/asset-viewer/actions/ArchiveAction.svelte';
-   import DeleteAction from '#lib/components/asset-viewer/actions/DeleteAction.svelte';
-   import RestoreAction from '#lib/components/asset-viewer/actions/RestoreAction.svelte';
-@@ -28,6 +29,7 @@
-   } from '@immich/sdk';
-   import { ActionButton, CommandPaletteDefaultProvider, Tooltip, type ActionItem } from '@immich/ui';
-   import { mdiArrowLeft, mdiArrowRight, mdiDotsVertical, mdiVideoOutline } from '@mdi/js';
-+  import type { Snippet } from 'svelte';
-   import { t } from 'svelte-i18n';
- 
-   interface Props {
-@@ -41,6 +43,8 @@
+   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
+   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+@@ -35,6 +36,7 @@
      onClose?: () => void;
      isPlayingOriginalVideo: boolean;
      setPlayOriginalVideo: (value: boolean) => void;
 +    selectable?: boolean;
-+    selectionActions?: Snippet;
    }
  
    let {
-@@ -54,6 +58,8 @@
+@@ -45,6 +47,7 @@
      onClose,
      isPlayingOriginalVideo = false,
      setPlayOriginalVideo,
 +    selectable = false,
-+    selectionActions,
    }: Props = $props();
  
    const isOwner = $derived(authManager.authenticated && asset.ownerId === authManager.user.id);
-@@ -79,6 +85,7 @@
+@@ -69,6 +72,7 @@
    const Actions = $derived(getAssetActions($t, { ...asset, stackPrimaryAssetId: stack?.primaryAssetId }, album));
    const StackActions = $derived(getStackActions($t, stack, asset));
    const sharedLink = getSharedLink();
@@ -499,43 +487,39 @@ index b0c3b3a7c..45e64db53 100644
  </script>
  
  <CommandPaletteDefaultProvider name={$t('assets')} actions={withoutIcons([Close, Cast, ...Object.values(Actions)])} />
-@@ -87,8 +94,11 @@
+@@ -77,8 +81,11 @@
    class="relative isolate flex h-16 place-items-center justify-between px-3 drop-shadow-[0_0_1px_rgba(0,0,0,0.4)] transition-transform duration-200"
  >
    <div class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24 bg-black/40 mask-smoothstep-to-bottom"></div>
--  <div class="dark">
-+  <div class="dark flex items-center gap-1">
+-  <div class="dark pointer-events-auto">
++  <div class="dark pointer-events-auto flex items-center gap-1">
      <ActionButton action={Close} />
 +    {#if showSelectionControls}
-+      <ViewerSelectionControls {asset} {album} {preAction} {onAction} {onUndoDelete} {selectionActions} />
++      <ViewerSelectionControls {asset} {album} />
 +    {/if}
    </div>
  
    <div
 diff --git a/web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte b/web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte
 new file mode 100644
-index 000000000..e369448d8
+index 0000000..67d34a2
 --- /dev/null
 +++ b/web/src/lib/components/asset-viewer/ViewerSelectionControls.svelte
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,175 @@
 +<script lang="ts">
-+  import { shortcuts } from '#lib/actions/shortcut.ts';
 +  import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
-+  import type { OnAction, PreAction } from '#lib/components/asset-viewer/actions/action.ts';
 +  import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
 +  import MenuOption from '#lib/components/shared-components/context-menu/MenuOption.svelte';
-+  import { AssetAction } from '#lib/constants.ts';
 +  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
 +  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 +  import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
-+  import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
-+  import { getAssetBulkActions, handleDownloadAsset } from '#lib/services/asset.service.ts';
-+  import { showDeleteModal } from '#lib/stores/preferences.store.ts';
-+  import { deleteAssets, type OnUndoDelete } from '#lib/utils/actions.ts';
++  import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
++  import { queryClient } from '#lib/queries/client.ts';
++  import { getAssetBulkActions, handleDownloadAsset, handleViewerDeleteAssets } from '#lib/services/asset.service.ts';
 +  import { downloadArchive } from '#lib/utils/asset-utils.ts';
 +  import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
-+  import { getAssetInfo, type AlbumResponseDto, type AssetResponseDto } from '@immich/sdk';
-+  import { IconButton, Switch, modalManager, toastManager } from '@immich/ui';
++  import type { AlbumResponseDto, AssetResponseDto } from '@immich/sdk';
++  import { IconButton, Switch, shortcuts, toastManager } from '@immich/ui';
 +  import {
 +    mdiCheckCircle,
 +    mdiCheckboxBlankCircleOutline,
@@ -545,19 +529,14 @@ index 000000000..e369448d8
 +    mdiDotsVertical,
 +    mdiDownload,
 +  } from '@mdi/js';
-+  import type { Snippet } from 'svelte';
 +  import { t } from 'svelte-i18n';
 +
 +  interface Props {
 +    asset: AssetResponseDto;
 +    album?: AlbumResponseDto;
-+    preAction: PreAction;
-+    onAction: OnAction;
-+    onUndoDelete?: OnUndoDelete;
-+    selectionActions?: Snippet;
 +  }
 +
-+  let { asset, album, preAction, onAction, onUndoDelete, selectionActions }: Props = $props();
++  let { asset, album }: Props = $props();
 +
 +  const isMarked = $derived(assetMultiSelectManager.hasSelectedAsset(asset.id));
 +  const selectionActive = $derived(assetMultiSelectManager.selectionActive);
@@ -598,26 +577,7 @@ index 000000000..e369448d8
 +    }
 +
 +    const force = forceRequest || !featureFlagsManager.value.trash || assets.some((selected) => selected.isTrashed);
-+    if (force && $showDeleteModal) {
-+      const confirmed = await modalManager.show(AssetDeleteConfirmModal, { size: assets.length });
-+      if (!confirmed) {
-+        return;
-+      }
-+    }
-+
-+    const timelineAsset = toTimelineAsset(asset);
-+    const assetIds = assets.map(({ id }) => id);
-+    const type = force ? AssetAction.DELETE : AssetAction.TRASH;
-+    preAction({ type, asset: timelineAsset, assetIds });
-+    await deleteAssets(
-+      force,
-+      () => {
-+        onAction({ type, asset: timelineAsset, assetIds });
-+        assetMultiSelectManager.clear();
-+      },
-+      assets,
-+      onUndoDelete,
-+    );
++    await handleViewerDeleteAssets(asset, assets, force, { onSuccess: () => assetMultiSelectManager.clear() });
 +  };
 +
 +  const downloadSelected = async () => {
@@ -628,7 +588,8 @@ index 000000000..e369448d8
 +    }
 +    assetMultiSelectManager.clear();
 +    if (assets.length === 1) {
-+      await handleDownloadAsset(await getAssetInfo({ ...authManager.params, id: assets[0].id }), { edited: true });
++      const selected = await queryClient.query(getAssetInfoQuery({ ...authManager.params, id: assets[0].id }));
++      await handleDownloadAsset(selected, { edited: true });
 +      return;
 +    }
 +    await downloadArchive('immich', { assetIds: assets.map(({ id }) => id) });
@@ -636,20 +597,20 @@ index 000000000..e369448d8
 +</script>
 +
 +<svelte:document
-+  use:shortcuts={[
-+    { shortcut: { key: 'x' }, onShortcut: () => toggleMark() },
++  {@attach shortcuts([
++    { shortcut: { key: 'x' }, onShortcut: () => void toggleMark() },
 +    {
 +      shortcut: { key: 's', shift: true },
-+      onShortcut: () => toggleWholeStack(!assetMultiSelectManager.selectWholeStack),
++      onShortcut: () => void toggleWholeStack(!assetMultiSelectManager.selectWholeStack),
 +    },
 +    ...(selectionActive
 +      ? [
 +          { shortcut: { key: 'd', ctrl: true }, onShortcut: () => assetMultiSelectManager.clear() },
-+          { shortcut: { key: 'Delete', ctrl: true }, onShortcut: () => trashOrDeleteSelected() },
-+          { shortcut: { key: 'Delete', ctrl: true, shift: true }, onShortcut: () => trashOrDeleteSelected(true) },
++          { shortcut: { key: 'Delete', ctrl: true }, onShortcut: () => void trashOrDeleteSelected() },
++          { shortcut: { key: 'Delete', ctrl: true, shift: true }, onShortcut: () => void trashOrDeleteSelected(true) },
 +        ]
 +      : []),
-+  ]}
++  ])}
 +/>
 +
 +<div class="flex items-center gap-1 text-white" data-testid="asset-viewer-selection">
@@ -702,7 +663,10 @@ index 000000000..e369448d8
 +      <ActionMenuItem action={BulkActions.RemoveFromAlbum} />
 +      <ActionMenuItem action={BulkActions.CreateSharedLink} />
 +      <ActionMenuItem action={BulkActions.Tag} />
-+      {@render selectionActions?.()}
++      <ActionMenuItem action={BulkActions.Favorite} />
++      <ActionMenuItem action={BulkActions.Unfavorite} />
++      <ActionMenuItem action={BulkActions.Archive} />
++      <ActionMenuItem action={BulkActions.Unarchive} />
 +    </ButtonContextMenu>
 +  {/if}
 +
@@ -717,251 +681,13 @@ index 000000000..e369448d8
 +    </label>
 +  {/if}
 +</div>
-diff --git a/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte b/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-index d8513a0c6..5dc319b4b 100644
---- a/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-+++ b/web/src/lib/components/asset-viewer/actions/ArchiveAction.svelte
-@@ -3,9 +3,14 @@
-   import type { OnAction, PreAction } from '#lib/components/asset-viewer/actions/action.ts';
-   import MenuOption from '#lib/components/shared-components/context-menu/MenuOption.svelte';
-   import { AssetAction } from '#lib/constants.ts';
-+  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
-+  import { eventManager } from '#lib/managers/event-manager.svelte.ts';
-+  import { handleSetVisibility } from '#lib/services/asset.service.ts';
-   import { toggleArchive } from '#lib/utils/asset-utils.ts';
-   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
--  import type { AssetResponseDto } from '@immich/sdk';
-+  import { AssetVisibility, getAssetInfo, type AssetResponseDto } from '@immich/sdk';
-+  import { toastManager } from '@immich/ui';
-   import { mdiArchiveArrowDownOutline, mdiArchiveArrowUpOutline } from '@mdi/js';
-   import { t } from 'svelte-i18n';
- 
-@@ -17,7 +22,40 @@
- 
-   let { asset, onAction, preAction }: Props = $props();
- 
-+  const stackCount = $derived(
-+    assetMultiSelectManager.selectWholeStack && asset.stack ? asset.stack.assetCount : undefined,
-+  );
-+  const text = $derived.by(() => {
-+    const action = asset.isArchived ? $t('unarchive') : $t('to_archive');
-+    return stackCount ? $t('whole_stack_action', { values: { action, count: stackCount } }) : action;
-+  });
-+
-+  const onArchiveStack = async () => {
-+    const assets = await assetMultiSelectManager.getStackAssetsForAction(toTimelineAsset(asset));
-+    if (!assets) {
-+      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+      return;
-+    }
-+
-+    const timelineAsset = toTimelineAsset(asset);
-+    const assetIds = assets.map(({ id }) => id);
-+    const type = asset.isArchived ? AssetAction.UNARCHIVE : AssetAction.ARCHIVE;
-+    if (type === AssetAction.ARCHIVE) {
-+      preAction({ type, asset: timelineAsset, assetIds });
-+    }
-+    if (!(await handleSetVisibility(assets, asset.isArchived ? AssetVisibility.Timeline : AssetVisibility.Archive))) {
-+      return;
-+    }
-+    const updatedAsset = await getAssetInfo({ ...authManager.params, id: asset.id });
-+    eventManager.emit('AssetUpdate', updatedAsset);
-+    onAction({ type, asset: toTimelineAsset(updatedAsset), assetIds });
-+  };
-+
-   const onArchive = async () => {
-+    if (stackCount) {
-+      return onArchiveStack();
-+    }
-+
-     if (!asset.isArchived) {
-       preAction({ type: AssetAction.ARCHIVE, asset: toTimelineAsset(asset) });
-     }
-@@ -32,6 +70,6 @@
- 
- <MenuOption
-   icon={asset.isArchived ? mdiArchiveArrowUpOutline : mdiArchiveArrowDownOutline}
--  text={asset.isArchived ? $t('unarchive') : $t('to_archive')}
-+  {text}
-   onClick={onArchive}
- />
-diff --git a/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts b/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
-new file mode 100644
-index 000000000..7dc796c78
---- /dev/null
-+++ b/web/src/lib/components/asset-viewer/actions/DeleteAction.spec.ts
-@@ -0,0 +1,64 @@
-+import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-+import { deleteAssets } from '#lib/utils/actions.ts';
-+import { factory } from '#test/unit/factories.ts';
-+import { renderWithTooltips } from '#test/unit/helpers.ts';
-+import type { AssetResponseDto } from '@immich/sdk';
-+import DeleteAction from './DeleteAction.svelte';
-+
-+vi.mock(import('#lib/managers/feature-flags-manager.svelte.ts'), () => {
-+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-+  return { featureFlagsManager: { init: vi.fn(), loadFeatureFlags: vi.fn(), value: { trash: true } } as any };
-+});
-+
-+vi.mock(import('#lib/utils/actions.ts'), { spy: true });
-+
-+describe('DeleteAction component', () => {
-+  describe('with whole-stack selection on', () => {
-+    const stackRef = { id: 'raw-stack', assetCount: 3, primaryAssetId: 'raw' };
-+    let asset: AssetResponseDto;
-+
-+    beforeEach(() => {
-+      vi.clearAllMocks();
-+      vi.mocked(deleteAssets).mockResolvedValue(undefined);
-+      asset = factory.asset({ isTrashed: false, stack: stackRef });
-+      assetMultiSelectManager.selectWholeStack = true;
-+    });
-+
-+    afterEach(() => {
-+      assetMultiSelectManager.reset();
-+      vi.restoreAllMocks();
-+    });
-+
-+    it('names the number of assets the button affects', async () => {
-+      const screen = await renderWithTooltips(DeleteAction, { asset, onAction: vi.fn(), preAction: vi.fn() });
-+      await expect.element(screen.getByLabelText('whole_stack_action')).toBeInTheDocument();
-+    });
-+
-+    it('trashes every refreshed stack member and reports all IDs to the host', async () => {
-+      const members = factory.many(3, () => factory.timelineAsset());
-+      vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(members);
-+      const preAction = vi.fn();
-+      const screen = await renderWithTooltips(DeleteAction, { asset, onAction: vi.fn(), preAction });
-+
-+      await screen.getByLabelText('whole_stack_action').click();
-+
-+      const assetIds = members.map(({ id }) => id);
-+      await vi.waitFor(() => expect(deleteAssets).toHaveBeenCalled());
-+      expect(vi.mocked(deleteAssets).mock.calls[0][0]).toBe(false);
-+      expect(vi.mocked(deleteAssets).mock.calls[0][2]).toEqual(members);
-+      expect(preAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'trash', assetIds }));
-+    });
-+
-+    it('deletes nothing when the stack lookup fails', async () => {
-+      vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(undefined);
-+      const preAction = vi.fn();
-+      const screen = await renderWithTooltips(DeleteAction, { asset, onAction: vi.fn(), preAction });
-+
-+      await screen.getByLabelText('whole_stack_action').click();
-+
-+      await vi.waitFor(() => expect(assetMultiSelectManager.getStackAssetsForAction).toHaveBeenCalled());
-+      expect(deleteAssets).not.toHaveBeenCalled();
-+      expect(preAction).not.toHaveBeenCalled();
-+    });
-+  });
-+});
-diff --git a/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte b/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-index ab3304ed5..cc5d64e3a 100644
---- a/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-+++ b/web/src/lib/components/asset-viewer/actions/DeleteAction.svelte
-@@ -1,6 +1,7 @@
- <script lang="ts">
-   import { shortcuts } from '#lib/actions/shortcut.ts';
-   import { AssetAction } from '#lib/constants.ts';
-+  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-   import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
-   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
-   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
-@@ -23,8 +24,41 @@
-   let { asset, onAction, preAction, onUndoDelete = undefined }: Props = $props();
- 
-   const forceDefault = $derived(asset.isTrashed || !featureFlagsManager.value.trash);
-+  const stackCount = $derived(
-+    assetMultiSelectManager.selectWholeStack && asset.stack ? asset.stack.assetCount : undefined,
-+  );
-+  const label = $derived.by(() => {
-+    const action = forceDefault ? $t('permanently_delete') : $t('delete');
-+    return stackCount ? $t('whole_stack_action', { values: { action, count: stackCount } }) : action;
-+  });
-+
-+  const trashOrDeleteStack = async (forceRequest?: boolean) => {
-+    const assets = await assetMultiSelectManager.getStackAssetsForAction(toTimelineAsset(asset));
-+    if (!assets) {
-+      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
-+      return;
-+    }
-+
-+    const force = forceDefault || forceRequest || assets.some((member) => member.isTrashed);
-+    if (force && $showDeleteModal) {
-+      const confirmed = await modalManager.show(AssetDeleteConfirmModal, { size: assets.length });
-+      if (!confirmed) {
-+        return;
-+      }
-+    }
-+
-+    const timelineAsset = toTimelineAsset(asset);
-+    const assetIds = assets.map(({ id }) => id);
-+    const type = force ? AssetAction.DELETE : AssetAction.TRASH;
-+    preAction({ type, asset: timelineAsset, assetIds });
-+    await deleteAssetsUtil(force, () => onAction({ type, asset: timelineAsset, assetIds }), assets, onUndoDelete);
-+  };
- 
-   const trashOrDelete = async (forceRequest?: boolean) => {
-+    if (stackCount) {
-+      return trashOrDeleteStack(forceRequest);
-+    }
-+
-     const timelineAsset = toTimelineAsset(asset);
-     const force = forceDefault || forceRequest;
- 
-@@ -70,6 +104,6 @@
-   shape="round"
-   variant="ghost"
-   icon={forceDefault ? mdiDeleteForeverOutline : mdiDeleteOutline}
--  aria-label={forceDefault ? $t('permanently_delete') : $t('delete')}
-+  aria-label={label}
-   onclick={() => trashOrDelete()}
- />
-diff --git a/web/src/lib/components/asset-viewer/actions/action.ts b/web/src/lib/components/asset-viewer/actions/action.ts
-index c59320b5c..05a13b393 100644
---- a/web/src/lib/components/asset-viewer/actions/action.ts
-+++ b/web/src/lib/components/asset-viewer/actions/action.ts
-@@ -1,11 +1,14 @@
- import type { AssetAction } from '#lib/constants.ts';
- import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
- 
-+/** Every asset an action removed from view, when it affected more than the asset on screen. */
-+type MultiAssetAction = { asset: TimelineAsset; assetIds?: string[] };
-+
- type ActionMap = {
--  [AssetAction.ARCHIVE]: { asset: TimelineAsset };
--  [AssetAction.UNARCHIVE]: { asset: TimelineAsset };
--  [AssetAction.TRASH]: { asset: TimelineAsset };
--  [AssetAction.DELETE]: { asset: TimelineAsset };
-+  [AssetAction.ARCHIVE]: MultiAssetAction;
-+  [AssetAction.UNARCHIVE]: MultiAssetAction;
-+  [AssetAction.TRASH]: MultiAssetAction;
-+  [AssetAction.DELETE]: MultiAssetAction;
-   [AssetAction.RESTORE]: { asset: TimelineAsset };
-   [AssetAction.SET_VISIBILITY_LOCKED]: { asset: TimelineAsset };
-   [AssetAction.SET_VISIBILITY_TIMELINE]: { asset: TimelineAsset };
-@@ -17,3 +20,6 @@ export type Action = {
- }[AssetAction];
- export type OnAction = (action: Action) => void;
- export type PreAction = (action: Action) => void;
-+
-+export const getActionAssetIds = (action: Action) =>
-+  'assetIds' in action && action.assetIds ? action.assetIds : undefined;
 diff --git a/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte b/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
-index 124b3c225..9b6c1a415 100644
+index d7873c2..afaf183 100644
 --- a/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
 +++ b/web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte
-@@ -1,17 +1,23 @@
- <script lang="ts">
-   import { shortcuts, type ShortcutOptions } from '#lib/actions/shortcut.ts';
-+  import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
+@@ -3,7 +3,10 @@
    import type { AssetCursor } from '#lib/components/asset-viewer/AssetViewer.svelte';
--  import type { Action } from '#lib/components/asset-viewer/actions/action.ts';
-+  import { getActionAssetIds, type Action } from '#lib/components/asset-viewer/actions/action.ts';
    import Thumbnail from '#lib/components/assets/thumbnail/Thumbnail.svelte';
-+  import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
-   import { AssetAction } from '#lib/constants.ts';
    import Portal from '#lib/elements/Portal.svelte';
 -  import type { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
 +  import {
@@ -971,81 +697,73 @@ index 124b3c225..9b6c1a415 100644
    import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
    import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
    import type { TimelineAsset, Viewport } from '#lib/managers/timeline-manager/types.ts';
-   import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
-   import ShortcutsModal from '#lib/modals/ShortcutsModal.svelte';
-   import { Route } from '#lib/route.ts';
-+  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
-   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
-   import { showDeleteModal } from '#lib/stores/preferences.store.ts';
-   import { handlePromiseError } from '#lib/utils.ts';
-@@ -271,11 +277,38 @@
+@@ -275,26 +278,48 @@
+   };
+ 
+   const onAssetsRemove = async (assetIds: string[]) => {
+-    if (assetIds.includes(assetCursor.current.id)) {
+-      await removeViewedAsset();
++    const removedIds = new Set(assetIds);
++    if (removedIds.has(assetCursor.current.id)) {
++      await removeViewedAsset(removedIds);
++      return;
++    }
++
++    // Marked-set actions in the viewer can remove listed assets other than the one on screen.
++    const removed = assets.filter(({ id }) => removedIds.has(id));
++    if (removed.length > 0) {
++      assets = assets.filter(({ id }) => !removedIds.has(id));
++      for (const { id } of removed) {
++        onAssetRemove?.(id);
++      }
      }
    };
  
-+  const removeAssetsFromView = async (assetIds: string[]) => {
-+    const removedIds = new Set(assetIds);
-+    const index = assets.findIndex((asset) => asset.id === assetCursor.current.id);
-+    const currentRemoved = removedIds.has(assetCursor.current.id);
-+    const replacement = currentRemoved
-+      ? (assets.slice(index + 1).find((asset) => !removedIds.has(asset.id)) ??
-+        assets.slice(0, Math.max(index, 0)).findLast((asset) => !removedIds.has(asset.id)))
-+      : undefined;
+   const onAssetUpdate = async ({ id, isArchived }: AssetResponseDto) => {
+     const listedAsset = assets.find((asset) => asset.id === id);
+     if (id === assetCursor.current.id && isArchived && listedAsset && !listedAsset.isArchived) {
+-      await removeViewedAsset();
++      await removeViewedAsset(new Set([id]));
+     }
+   };
+ 
+-  const removeViewedAsset = async () => {
++  /** Removes the asset on screen and every other asset in `removedIds`, then shows the nearest remaining one. */
++  const removeViewedAsset = async (removedIds: Set<string>) => {
+     const { current, nextAsset, previousAsset } =
+       listedCursor?.current.id === assetCursor.current.id ? listedCursor : assetCursor;
+-    assets = assets.filter(({ id }) => id !== current.id);
+-    await (assets.length === 0
+-      ? navigate({ targetRoute: 'current', assetId: null })
+-      : navigateToAsset(nextAsset ?? previousAsset));
++    const isKept = ({ id }: { id: string }) => id !== current.id && !removedIds.has(id);
++    const index = navigationAssets.findIndex(({ id }) => id === current.id);
++    const replacement =
++      index === -1
++        ? [nextAsset, previousAsset].find((asset) => asset && isKept(asset))
++        : (navigationAssets.slice(index + 1).find((asset) => isKept(asset)) ??
++          navigationAssets.slice(0, index).findLast((asset) => isKept(asset)));
++    const removedOthers = assets.filter((asset) => asset.id !== current.id && !isKept(asset));
 +
-+    assets = assets.filter((asset) => !removedIds.has(asset.id));
-+
-+    if (!currentRemoved) {
-+      return;
++    assets = assets.filter((asset) => isKept(asset));
++    await (assets.length === 0 ? navigate({ targetRoute: 'current', assetId: null }) : navigateToAsset(replacement));
+     onAssetRemove?.(current.id);
++    for (const { id } of removedOthers) {
++      onAssetRemove?.(id);
 +    }
-+    if (assets.length === 0) {
-+      await goto(Route.photos());
-+      return;
-+    }
-+    await navigateToAsset(replacement);
-+  };
-+
-   const handleAction = async (action: Action) => {
-     switch (action.type) {
-       case AssetAction.ARCHIVE:
-       case AssetAction.DELETE:
-       case AssetAction.TRASH: {
-+        const assetIds = getActionAssetIds(action);
-+        if (assetIds) {
-+          await removeAssetsFromView(assetIds);
-+          break;
-+        }
-+
-         const nextAsset = assetCursor.nextAsset ?? assetCursor.previousAsset;
-         assets.splice(
-           assets.findIndex((currentAsset) => currentAsset.id === action.asset.id),
-@@ -380,7 +413,25 @@
+   };
+ 
+   const assetMouseEventHandler = (asset: TimelineAsset | null) => {
+@@ -392,6 +417,7 @@
            assetViewerManager.showAssetViewer(false);
            handlePromiseError(navigate({ targetRoute: 'current', assetId: null }));
          }}
--      />
 +        selectable={assetInteraction === assetMultiSelectManager}
-+      >
-+        {#snippet selectionActions()}
-+          <FavoriteAction
-+            menuItem
-+            removeFavorite={assetInteraction.isAllFavorite}
-+            onFavorite={(ids, isFavorite) => {
-+              for (const asset of assets) {
-+                if (ids.includes(asset.id)) {
-+                  asset.isFavorite = isFavorite;
-+                }
-+              }
-+            }}
-+          />
-+          {const bulkActions = $derived(getAssetBulkActions($t))}
-+          <ActionMenuItem action={bulkActions.Archive} />
-+          <ActionMenuItem action={bulkActions.Unarchive} />
-+        {/snippet}
-+      </AssetViewer>
+       />
      {/await}
    </Portal>
- {/if}
 diff --git a/web/src/lib/components/timeline/Timeline.svelte b/web/src/lib/components/timeline/Timeline.svelte
-index aee009be8..21ac06b6d 100644
+index 253d9c8..8069e39 100644
 --- a/web/src/lib/components/timeline/Timeline.svelte
 +++ b/web/src/lib/components/timeline/Timeline.svelte
 @@ -9,7 +9,10 @@
@@ -1058,17 +776,39 @@ index aee009be8..21ac06b6d 100644
 +    type AssetMultiSelectManager,
 +  } from '#lib/managers/asset-multi-select-manager.svelte.ts';
    import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
    import { isIntersecting } from '#lib/managers/timeline-manager/internal/intersection-support.svelte.ts';
-   import type { TimelineDay } from '#lib/managers/timeline-manager/timeline-day.svelte.ts';
-@@ -705,7 +708,16 @@
+@@ -106,6 +109,13 @@
+     await navigate({ targetRoute: 'current', assetId: asset.id });
+   };
+ 
++  const onAssetsReturn = async ({ assets, asset }: { assets: TimelineAsset[]; asset?: AssetResponseDto }) => {
++    timelineManager.upsertAssets(assets);
++    if (asset) {
++      await onAssetReturn(asset);
++    }
++  };
++
+   let scrollableElement: HTMLElement | undefined = $state();
+   let invisible = $state(true);
+   // The percentage of scroll through the month that is currently intersecting the top boundary of the viewport.
+@@ -585,7 +595,7 @@
+   }}
+ />
+ 
+-<AssetViewerEvents {onAssetReturn} />
++<AssetViewerEvents {onAssetReturn} {onAssetsReturn} />
+ 
+ <TimelineKeyboardActions
+   scrollToAsset={(asset) => scrollToAsset(asset) ?? false}
+@@ -726,7 +736,15 @@
  
  <Portal target="body">
    {#if assetViewerManager.isViewing}
--    <TimelineAssetViewer bind:invisible {timelineManager} {removeAction} {withStacked} {isShared} {album} {person} />
+-    <TimelineAssetViewer bind:invisible {timelineManager} {withStacked} {isShared} {album} {person} />
 +    <TimelineAssetViewer
 +      bind:invisible
 +      {timelineManager}
-+      {removeAction}
 +      {withStacked}
 +      {isShared}
 +      {album}
@@ -1079,37 +819,18 @@ index aee009be8..21ac06b6d 100644
  </Portal>
  
 diff --git a/web/src/lib/components/timeline/TimelineAssetViewer.svelte b/web/src/lib/components/timeline/TimelineAssetViewer.svelte
-index 73aa402ac..e8ca1653b 100644
+index 5959a57..24c7ab4 100644
 --- a/web/src/lib/components/timeline/TimelineAssetViewer.svelte
 +++ b/web/src/lib/components/timeline/TimelineAssetViewer.svelte
-@@ -1,13 +1,17 @@
- <script lang="ts">
-+  import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
-   import OnEvents from '#lib/components/OnEvents.svelte';
-   import type { AssetCursor } from '#lib/components/asset-viewer/AssetViewer.svelte';
--  import type { Action } from '#lib/components/asset-viewer/actions/action.ts';
-+  import { getActionAssetIds, type Action } from '#lib/components/asset-viewer/actions/action.ts';
-+  import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
-   import { AssetAction } from '#lib/constants.ts';
-   import { assetCacheManager } from '#lib/managers/AssetCacheManager.svelte.ts';
-+  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
-   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
-   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
-   import { TimelineManager } from '#lib/managers/timeline-manager/timeline-manager.svelte.ts';
-   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
-+  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
-   import { websocketEvents } from '#lib/stores/websocket.ts';
-   import { handlePromiseError } from '#lib/utils.ts';
-   import { navigateToAsset } from '#lib/utils/asset-utils.ts';
-@@ -26,6 +30,7 @@
+@@ -23,6 +23,7 @@
+     isShared?: boolean;
      album?: AlbumResponseDto;
      person?: PersonResponseDto;
-     removeAction?: AssetAction.UNARCHIVE | AssetAction.ARCHIVE | AssetAction.SET_VISIBILITY_TIMELINE | null;
 +    selectable?: boolean;
    }
  
    let {
-@@ -37,6 +42,7 @@
+@@ -33,6 +34,7 @@
      isShared = false,
      album,
      person,
@@ -1117,10 +838,11 @@ index 73aa402ac..e8ca1653b 100644
    }: Props = $props();
  
    const getAsset = (id: string) => {
-@@ -115,6 +121,33 @@
+@@ -117,13 +119,45 @@
      }
    };
  
+-  const onAssetLeave = async ({ asset, reason }: { asset: AssetResponseDto; reason: string }) => {
 +  const findRemainingAsset = async (removedIds: Set<string>, direction: 'earlier' | 'later') => {
 +    const step = (asset: { id: string }) =>
 +      direction === 'earlier' ? timelineManager.getEarlierAsset(asset) : timelineManager.getLaterAsset(asset);
@@ -1131,70 +853,60 @@ index 73aa402ac..e8ca1653b 100644
 +    return candidate;
 +  };
 +
-+  const removeAssetsFromView = async (assetIds: string[]) => {
++  const onAssetLeave = async ({
++    asset,
++    reason,
++    assetIds = [asset.id],
++  }: {
++    asset: AssetResponseDto;
++    reason: string;
++    assetIds?: string[];
++  }) => {
++    // Whole-stack and marked-set actions remove more than one asset; skip all of them when moving on.
 +    const removedIds = new Set(assetIds);
-+    const current = assetCursor.current;
-+    if (!removedIds.has(current.id)) {
++    const remaining =
++      removedIds.size > 1
++        ? ((await findRemainingAsset(removedIds, 'earlier')) ?? (await findRemainingAsset(removedIds, 'later')))
++        : undefined;
++
+     if (reason === 'archive') {
+-      timelineManager.update([asset.id], (timelineAsset) => (timelineAsset.visibility = AssetVisibility.Archive));
++      timelineManager.update(assetIds, (timelineAsset) => (timelineAsset.visibility = AssetVisibility.Archive));
+     } else {
+-      timelineManager.removeAssets([asset.id]);
 +      timelineManager.removeAssets(assetIds);
++    }
++
++    if (removedIds.size === 1) {
++      await showNextOrClose(asset.id);
 +      return;
 +    }
-+
-+    const remaining =
-+      (await findRemainingAsset(removedIds, 'earlier')) ?? (await findRemainingAsset(removedIds, 'later'));
-+    timelineManager.removeAssets(assetIds);
-+    const replacement = remaining ? await getAsset(remaining.id) : undefined;
-+    if (!(await navigateToAsset(replacement))) {
-+      await handleClose(current.id);
-+    }
-+  };
-+
-   const handlePreAction = async (action: Action) => {
-     switch (action.type) {
-       case removeAction:
-@@ -124,6 +157,12 @@
-       case AssetAction.ARCHIVE:
-       case AssetAction.SET_VISIBILITY_LOCKED:
-       case AssetAction.SET_VISIBILITY_TIMELINE: {
-+        const assetIds = getActionAssetIds(action);
-+        if (assetIds) {
-+          await removeAssetsFromView(assetIds);
-+          break;
-+        }
-+
-         // must update manager before performing any navigation
-         timelineManager.removeAssets([action.asset.id]);
++    if (!(await navigateToAsset(remaining ? await getAsset(remaining.id) : undefined))) {
++      await handleClose(asset.id);
+     }
+-    await showNextOrClose(asset.id);
+   };
  
-@@ -203,5 +242,17 @@
-     onUndoDelete={handleUndoDelete}
+   const invalidateAssetCache = () => assetCacheManager.invalidate();
+@@ -166,5 +200,6 @@
+     }}
      onRandom={handleRandom}
      onClose={handleClose}
--  />
 +    {selectable}
-+  >
-+    {#snippet selectionActions()}
-+      <FavoriteAction
-+        menuItem
-+        removeFavorite={assetMultiSelectManager.isAllFavorite}
-+        onFavorite={(ids, isFavorite) => timelineManager.update(ids, (asset) => (asset.isFavorite = isFavorite))}
-+      />
-+      {const bulkActions = $derived(getAssetBulkActions($t))}
-+      <ActionMenuItem action={bulkActions.Archive} />
-+      <ActionMenuItem action={bulkActions.Unarchive} />
-+    {/snippet}
-+  </AssetViewer>
+   />
  {/await}
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
-index 0ba0f3251..b1ef2b9ae 100644
+index 0d5e94d..b142f04 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.spec.ts
 @@ -1,5 +1,6 @@
  import { AssetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 +import { eventManager } from '#lib/managers/event-manager.svelte.ts';
+ import { queryClient } from '#lib/queries/client.ts';
  import { factory } from '#test/unit/factories.ts';
  import { AssetVisibility, getStack, type StackResponseDto } from '@immich/sdk';
- 
-@@ -356,4 +357,99 @@ describe('AssetMultiSelectManager', () => {
+@@ -357,4 +358,99 @@ describe('AssetMultiSelectManager', () => {
      await expect(enableWholeStack).resolves.toBe(true);
      expect(sut.selectWholeStack).toBe(true);
    });
@@ -1295,10 +1007,10 @@ index 0ba0f3251..b1ef2b9ae 100644
 +  });
  });
 diff --git a/web/src/lib/managers/asset-multi-select-manager.svelte.ts b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-index 1067c0fef..9d1a6eaae 100644
+index 78bb8a6..30b2029 100644
 --- a/web/src/lib/managers/asset-multi-select-manager.svelte.ts
 +++ b/web/src/lib/managers/asset-multi-select-manager.svelte.ts
-@@ -47,7 +47,7 @@ export class AssetMultiSelectManager {
+@@ -48,7 +48,7 @@ export class AssetMultiSelectManager {
    constructor(options?: AssetMultiSelectOptions) {
      const { resetOnNavigate = false } = options ?? {};
      if (resetOnNavigate) {
@@ -1307,7 +1019,7 @@ index 1067c0fef..9d1a6eaae 100644
      }
    }
  
-@@ -127,6 +127,38 @@ export class AssetMultiSelectManager {
+@@ -128,6 +128,38 @@ export class AssetMultiSelectManager {
      return this.addAssetsWithStacks([asset]);
    }
  
@@ -1346,7 +1058,7 @@ index 1067c0fef..9d1a6eaae 100644
    async setSelectWholeStack(enabled: boolean) {
      this.selectWholeStack = enabled;
      this.#invalidateStackMembers();
-@@ -190,7 +222,6 @@ export class AssetMultiSelectManager {
+@@ -191,7 +223,6 @@ export class AssetMultiSelectManager {
  
    clear() {
      this.selectAll = false;
@@ -1354,7 +1066,7 @@ index 1067c0fef..9d1a6eaae 100644
  
      // Multi-selection
      this.#explicitMap.clear();
-@@ -202,6 +233,12 @@ export class AssetMultiSelectManager {
+@@ -203,6 +234,12 @@ export class AssetMultiSelectManager {
      this.startAsset = null;
    }
  
@@ -1367,8 +1079,33 @@ index 1067c0fef..9d1a6eaae 100644
    async #refreshStackMembers() {
      const generation = ++this.#stackResolutionGeneration;
      const assets = Array.from(this.#explicitMap.values());
+diff --git a/web/src/lib/managers/asset-viewer-manager.svelte.ts b/web/src/lib/managers/asset-viewer-manager.svelte.ts
+index e23a121..6d76c2a 100644
+--- a/web/src/lib/managers/asset-viewer-manager.svelte.ts
++++ b/web/src/lib/managers/asset-viewer-manager.svelte.ts
+@@ -1,4 +1,5 @@
+ import { authManager } from '#lib/managers/auth-manager.svelte.ts';
++import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
+ import { userPreferencesManager } from '#lib/managers/user-preferences-manager.svelte.ts';
+ import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
+ import { queryClient } from '#lib/queries/client.ts';
+@@ -33,8 +34,13 @@ export type Events = {
+   ZoomChange: [ZoomImageWheelState];
+   Copy: [];
+   FaceEditModeChange: [boolean];
+-  AssetLeave: [{ asset: AssetResponseDto; reason: 'trash' | 'delete' | 'archive' | 'lock' | 'unlock' }];
++  /** `assetIds` lists every asset that leaves, when an action affected more than the asset on screen. */
++  AssetLeave: [
++    { asset: AssetResponseDto; reason: 'trash' | 'delete' | 'archive' | 'lock' | 'unlock'; assetIds?: string[] },
++  ];
+   AssetReturn: [AssetResponseDto];
++  /** Trashed assets came back; `asset` is the one to show again, if it was on screen. */
++  AssetsReturn: [{ assets: TimelineAsset[]; asset?: AssetResponseDto }];
+ };
+ 
+ class AssetViewerManager extends BaseEventManager<Events> {
 diff --git a/web/src/lib/modals/ShortcutsModal.svelte b/web/src/lib/modals/ShortcutsModal.svelte
-index 909cd797d..2a27280a1 100644
+index 909cd79..2a27280 100644
 --- a/web/src/lib/modals/ShortcutsModal.svelte
 +++ b/web/src/lib/modals/ShortcutsModal.svelte
 @@ -30,6 +30,8 @@
@@ -1389,11 +1126,12 @@ index 909cd797d..2a27280a1 100644
            ? [{ key: ['0-5'], action: $t('rate_asset'), info: $t('rate_asset_description') }]
            : []),
 diff --git a/web/src/lib/services/asset.service.spec.ts b/web/src/lib/services/asset.service.spec.ts
-index 2821e8213..b0ee1fa91 100644
+index 2821e82..92164e7 100644
 --- a/web/src/lib/services/asset.service.spec.ts
 +++ b/web/src/lib/services/asset.service.spec.ts
-@@ -1,8 +1,15 @@
+@@ -1,8 +1,17 @@
  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
++import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
  import AssetAddToAlbumModal from '#lib/modals/AssetAddToAlbumModal.svelte';
 -import { getAssetBulkActions } from '#lib/services/asset.service.ts';
@@ -1403,13 +1141,14 @@ index 2821e8213..b0ee1fa91 100644
 +import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
 +import { getAssetActions, getAssetBulkActions } from '#lib/services/asset.service.ts';
 +import { setSharedLink } from '#lib/utils.ts';
++import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 +import { payload } from '#test/common/payloads.ts';
  import { factory } from '#test/unit/factories.ts';
 +import { test } from '#test/unit/fixtures.ts';
  import { modalManager, toastManager } from '@immich/ui';
  
  describe('AssetService', () => {
-@@ -39,4 +46,95 @@ describe('AssetService', () => {
+@@ -39,4 +48,135 @@ describe('AssetService', () => {
        expect(modalManager.show).not.toHaveBeenCalled();
      });
    });
@@ -1434,7 +1173,7 @@ index 2821e8213..b0ee1fa91 100644
 +      vi.restoreAllMocks();
 +    });
 +
-+    it('keeps upstream single-asset behavior while the toggle is off', async () => {
++    test('keeps upstream single-asset behavior while the toggle is off', async () => {
 +      const asset = factory.asset({ stack: stackRef });
 +      const resolve = vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction');
 +      const actions = getAssetActions($t as never, asset);
@@ -1446,7 +1185,7 @@ index 2821e8213..b0ee1fa91 100644
 +      expect(modalManager.show).toHaveBeenCalledWith(AssetAddToAlbumModal, { assetIds: [asset.id] });
 +    });
 +
-+    it('applies album, share and tag actions to every refreshed stack member', async () => {
++    test('applies album, share and tag actions to every refreshed stack member', async () => {
 +      const asset = factory.asset({ stack: stackRef });
 +      const members = factory.many(3, () => factory.timelineAsset());
 +      members[1].id = asset.id;
@@ -1481,7 +1220,7 @@ index 2821e8213..b0ee1fa91 100644
 +      });
 +    });
 +
-+    it('aborts instead of acting on the asset alone when the stack lookup fails', async () => {
++    test('aborts instead of acting on the asset alone when the stack lookup fails', async () => {
 +      const asset = factory.asset({ stack: stackRef });
 +      assetMultiSelectManager.selectWholeStack = true;
 +      vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(undefined);
@@ -1493,7 +1232,47 @@ index 2821e8213..b0ee1fa91 100644
 +      expect(modalManager.show).not.toHaveBeenCalled();
 +    });
 +
-+    it('keeps single-asset behavior for an unstacked asset while the toggle is on', async () => {
++    test('trashes every stack member in one request and lets the viewer skip all of them', async ({ api, data }) => {
++      const user = factory.user();
++      authManager.setUser(user);
++      const memberAssets = factory.many(3, () =>
++        factory.asset({ ownerId: user.id, isTrashed: false, stack: stackRef }),
++      );
++      data.addAssets(memberAssets);
++      const members = memberAssets.map((member) => toTimelineAsset(member));
++      assetMultiSelectManager.selectWholeStack = true;
++      vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(members);
++      const onAssetLeave = vi.fn();
++      const unsubscribe = assetViewerManager.on({ AssetLeave: onAssetLeave });
++      const actions = getAssetActions($t as never, memberAssets[1]);
++      const ids = members.map(({ id }) => id);
++
++      expect(actions.Trash.title).toBe('whole_stack_action {"action":"delete","count":3}');
++      await actions.Trash.onAction?.({ event: new MouseEvent('click') } as never);
++      unsubscribe();
++
++      expect(onAssetLeave).toHaveBeenCalledWith(expect.objectContaining({ reason: 'trash', assetIds: ids }));
++      expect(api.deleteAssets).toHaveBeenCalledWith({ body: { ids, force: false } });
++    });
++
++    test('trashes nothing when the stack lookup fails', async ({ api }) => {
++      const user = factory.user();
++      authManager.setUser(user);
++      const asset = factory.asset({ ownerId: user.id, isTrashed: false, stack: stackRef });
++      assetMultiSelectManager.selectWholeStack = true;
++      vi.spyOn(assetMultiSelectManager, 'getStackAssetsForAction').mockResolvedValue(undefined);
++      const onAssetLeave = vi.fn();
++      const unsubscribe = assetViewerManager.on({ AssetLeave: onAssetLeave });
++
++      await getAssetActions($t as never, asset).Trash.onAction?.({ event: new MouseEvent('click') } as never);
++      unsubscribe();
++
++      expect(toastManager.danger).toHaveBeenCalledWith('errors.unable_to_resolve_selected_stack');
++      expect(onAssetLeave).not.toHaveBeenCalled();
++      expect(api.deleteAssets).not.toHaveBeenCalled();
++    });
++
++    test('keeps single-asset behavior for an unstacked asset while the toggle is on', async () => {
 +      const asset = factory.asset({ stack: null });
 +      assetMultiSelectManager.selectWholeStack = true;
 +      const actions = getAssetActions($t as never, asset);
@@ -1506,32 +1285,27 @@ index 2821e8213..b0ee1fa91 100644
 +  });
  });
 diff --git a/web/src/lib/services/asset.service.ts b/web/src/lib/services/asset.service.ts
-index 338f02e93..bf464d2b2 100644
+index 88dac07..d2544a0 100644
 --- a/web/src/lib/services/asset.service.ts
 +++ b/web/src/lib/services/asset.service.ts
-@@ -15,8 +15,10 @@ import { Route } from '#lib/route.ts';
+@@ -29,7 +29,7 @@ import { showDeleteModal } from '#lib/stores/preferences.store.ts';
  import { SlideshowState, slideshowStore } from '#lib/stores/slideshow.store.ts';
- import { downloadUrl, getAssetMediaUrl, getSharedLink, sleep } from '#lib/utils.ts';
- import type { OnFavorite } from '#lib/utils/actions.ts';
-+import { downloadArchive } from '#lib/utils/asset-utils.ts';
+ import type { LatLng } from '#lib/types.ts';
+ import { downloadUrl, getAssetMediaUrl, getSharedLink } from '#lib/utils.ts';
+-import { delay, getOwnedAssetsWithWarning } from '#lib/utils/asset-utils.ts';
++import { delay, downloadArchive, getOwnedAssetsWithWarning } from '#lib/utils/asset-utils.ts';
  import { handleError } from '#lib/utils/handle-error.ts';
  import { getFormatter } from '#lib/utils/i18n.ts';
-+import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
- import {
-   AssetJobName,
-   AssetMediaSize,
-@@ -224,19 +226,46 @@ export const getAssetActions = (
-   const isAlbumOwner = !!(authUser && authUser.id === album?.albumUsers.at(0)?.user.id);
-   const smartSearchEnabled = !!authUser && readPreloadedQuery(getUserConfigQuery()).machineLearning.clip.enabled;
+ import { fromTimelinePlainDateTime, toTimelineAsset } from '#lib/utils/timeline-util.ts';
+@@ -332,19 +332,44 @@ export const getAssetActions = (
+   const isLocked = asset.visibility === AssetVisibility.Locked;
+   const isDeletePermanent = asset.isTrashed || !featureFlagsManager.value.trash;
  
 +  // With whole-stack selection on, these actions apply to every member of the asset's stack.
 +  const stackCount = assetMultiSelectManager.selectWholeStack && asset.stack ? asset.stack.assetCount : undefined;
 +  const stackTitle = (title: string) =>
 +    stackCount ? $t('whole_stack_action', { values: { action: title, count: stackCount } }) : title;
-+  const forAssetOrStack = async (
-+    onAsset: () => unknown,
-+    onStack: (assetIds: string[]) => unknown,
-+  ): Promise<unknown> => {
++  const forAssetOrStack = async (onAsset: () => unknown, onStack: (assets: TimelineAsset[]) => unknown) => {
 +    if (!stackCount) {
 +      return onAsset();
 +    }
@@ -1540,8 +1314,9 @@ index 338f02e93..bf464d2b2 100644
 +      toastManager.danger($t('errors.unable_to_resolve_selected_stack'));
 +      return;
 +    }
-+    return onStack(assets.map(({ id }) => id));
++    return onStack(assets);
 +  };
++  const toIds = (assets: TimelineAsset[]) => assets.map(({ id }) => id);
 +
    const Share: ActionItem = {
 -    title: $t('share'),
@@ -1552,7 +1327,7 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => modalManager.show(SharedLinkCreateModal, { assetIds: [asset.id] }),
-+        (assetIds) => modalManager.show(SharedLinkCreateModal, { assetIds }),
++        (assets) => modalManager.show(SharedLinkCreateModal, { assetIds: toIds(assets) }),
 +      ),
    };
  
@@ -1566,12 +1341,12 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => handleDownloadAsset(asset, { edited: true }),
-+        (assetIds) => downloadArchive('immich', { assetIds }),
++        (assets) => downloadArchive('immich', { assetIds: toIds(assets) }),
 +      ),
    };
  
    const DownloadOriginal: ActionItem = {
-@@ -277,18 +306,26 @@ export const getAssetActions = (
+@@ -385,18 +410,26 @@ export const getAssetActions = (
    };
  
    const Favorite: ActionItem = {
@@ -1583,7 +1358,7 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => handleFavorite(asset),
-+        (assetIds) => handleStackFavorite(asset, assetIds, true),
++        (assets) => handleStackFavorite(assets, true),
 +      ),
      shortcuts: [{ key: 'f' }],
    };
@@ -1597,12 +1372,12 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => handleUnfavorite(asset),
-+        (assetIds) => handleStackFavorite(asset, assetIds, false),
++        (assets) => handleStackFavorite(assets, false),
 +      ),
      shortcuts: [{ key: 'f' }],
    };
  
-@@ -301,11 +338,15 @@ export const getAssetActions = (
+@@ -409,11 +442,15 @@ export const getAssetActions = (
    };
  
    const AddToAlbum: ActionItem = {
@@ -1615,12 +1390,12 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => modalManager.show(AssetAddToAlbumModal, { assetIds: [asset.id] }),
-+        (assetIds) => modalManager.show(AssetAddToAlbumModal, { assetIds }),
++        (assets) => modalManager.show(AssetAddToAlbumModal, { assetIds: toIds(assets) }),
 +      ),
    };
  
    const RemoveFromAlbum: ActionItem = {
-@@ -354,10 +395,14 @@ export const getAssetActions = (
+@@ -462,10 +499,14 @@ export const getAssetActions = (
    };
  
    const Tag: ActionItem = {
@@ -1632,40 +1407,190 @@ index 338f02e93..bf464d2b2 100644
 +    onAction: () =>
 +      forAssetOrStack(
 +        () => modalManager.show(AssetTagModal, { assetIds: [asset.id] }),
-+        (assetIds) => modalManager.show(AssetTagModal, { assetIds }),
++        (assets) => modalManager.show(AssetTagModal, { assetIds: toIds(assets) }),
 +      ),
      shortcuts: { key: 't' },
    };
  
-@@ -525,6 +570,22 @@ const handleFavorite = async (asset: AssetResponseDto) => {
-   }
- };
+@@ -494,18 +535,27 @@ export const getAssetActions = (
+   };
  
-+const handleStackFavorite = async (asset: AssetResponseDto, assetIds: string[], isFavorite: boolean) => {
+   const Trash: ActionItem = {
+-    title: $t('delete'),
++    title: stackTitle($t('delete')),
+     icon: mdiDeleteOutline,
+     $if: () => isOwner && !isDeletePermanent,
+-    onAction: ({ event }) => (isShiftDelete(event) ? handlePermanentlyDelete(asset) : handleTrash(asset)),
++    onAction: ({ event }) =>
++      forAssetOrStack(
++        () => (isShiftDelete(event) ? handlePermanentlyDelete(asset) : handleTrash(asset)),
++        (assets) =>
++          handleViewerDeleteAssets(asset, assets, isShiftDelete(event) || assets.some(({ isTrashed }) => isTrashed)),
++      ),
+     shortcuts: [{ key: 'Delete' }, { key: 'Delete', shift: true }],
+   };
+ 
+   const PermanentlyDelete: ActionItem = {
+-    title: $t('permanently_delete'),
++    title: stackTitle($t('permanently_delete')),
+     icon: mdiDeleteForeverOutline,
+     $if: () => isOwner && isDeletePermanent,
+-    onAction: () => handlePermanentlyDelete(asset),
++    onAction: () =>
++      forAssetOrStack(
++        () => handlePermanentlyDelete(asset),
++        (assets) => handleViewerDeleteAssets(asset, assets, true),
++      ),
+     shortcuts: [{ key: 'Delete' }, { key: 'Delete', shift: true }],
+   };
+ 
+@@ -517,18 +567,26 @@ export const getAssetActions = (
+   };
+ 
+   const Archive: ActionItem = {
+-    title: $t('to_archive'),
++    title: stackTitle($t('to_archive')),
+     icon: mdiArchiveArrowDownOutline,
+     $if: () => !sharedLink && isOwner && !isLocked && !asset.isArchived,
+-    onAction: () => handleArchive(asset),
++    onAction: () =>
++      forAssetOrStack(
++        () => handleArchive(asset),
++        (assets) => handleStackArchive(asset, assets),
++      ),
+     shortcuts: [{ key: 'a', shift: true }],
+   };
+ 
+   const Unarchive: ActionItem = {
+-    title: $t('unarchive'),
++    title: stackTitle($t('unarchive')),
+     icon: mdiArchiveArrowUpOutline,
+     $if: () => !sharedLink && isOwner && !isLocked && asset.isArchived,
+-    onAction: () => handleUnarchive(asset),
++    onAction: () =>
++      forAssetOrStack(
++        () => handleUnarchive(asset),
++        (assets) => handleStackUnarchive(assets),
++      ),
+     shortcuts: [{ key: 'a', shift: true }],
+   };
+ 
+@@ -703,6 +761,118 @@ const handleUnfavorite = (asset: AssetResponseDto) =>
+     [{ id: asset.id, updateAssetDto: { isFavorite: false } }],
+   );
+ 
++const handleStackFavorite = async (assets: TimelineAsset[], isFavorite: boolean) => {
 +  const $t = await getFormatter();
++  const ids = assets.map(({ id }) => id);
 +
-+  try {
-+    await updateAssets({ assetBulkUpdateDto: { ids: assetIds, isFavorite } });
-+    toastManager.primary(
-+      isFavorite
-+        ? $t('added_to_favorites_count', { values: { count: assetIds.length } })
-+        : $t('removed_from_favorites_count', { values: { count: assetIds.length } }),
-+    );
-+    eventManager.emit('AssetUpdate', await getAssetInfo({ ...authManager.params, id: asset.id }));
-+  } catch (error) {
-+    handleError(error, $t('errors.unable_to_add_remove_favorites', { values: { favorite: !isFavorite } }));
-+  }
++  await executeMutation(
++    () =>
++      updateAssetsMutation({
++        error: { toast: 'errors.unable_to_add_remove_favorites', values: { favorite: !isFavorite } },
++      }),
++    [{ assetBulkUpdateDto: { ids, isFavorite } }],
++    {
++      onSuccess: () =>
++        toastManager.primary(
++          isFavorite
++            ? $t('added_to_favorites_count', { values: { count: ids.length } })
++            : $t('removed_from_favorites_count', { values: { count: ids.length } }),
++        ),
++    },
++  );
 +};
 +
- const handleUnfavorite = async (asset: AssetResponseDto) => {
-   const $t = await getFormatter();
++const handleStackArchive = async (asset: AssetResponseDto, assets: TimelineAsset[]) => {
++  const $t = await getFormatter();
++  const ids = assets.map(({ id }) => id);
++  assetViewerManager.emit('AssetLeave', { asset, reason: 'archive', assetIds: ids });
++
++  await executeMutation(
++    () => updateAssetsMutation({ error: { toast: 'errors.unable_to_archive_unarchive', values: { archived: true } } }),
++    [{ assetBulkUpdateDto: { ids, visibility: AssetVisibility.Archive } }],
++    {
++      onSuccess: () => {
++        toastManager.primary({
++          description: $t('archived_count', { values: { count: ids.length } }),
++          button: (close) => ({
++            label: $t('undo'),
++            onclick: () => {
++              close();
++              void undoArchiveAssets(assets);
++            },
++          }),
++        });
++        eventManager.emit('AssetsArchive', ids);
++      },
++    },
++  );
++};
++
++const handleStackUnarchive = async (assets: TimelineAsset[]) => {
++  const $t = await getFormatter();
++  const ids = assets.map(({ id }) => id);
++
++  await executeMutation(
++    () => updateAssetsMutation({ error: { toast: 'errors.unable_to_archive_unarchive', values: { archived: false } } }),
++    [{ assetBulkUpdateDto: { ids, visibility: AssetVisibility.Timeline } }],
++    {
++      onSuccess: () => {
++        toastManager.primary($t('unarchived_count', { values: { count: ids.length } }));
++        eventManager.emit('AssetsUnarchive', assets);
++      },
++    },
++  );
++};
++
++/**
++Trashes or permanently deletes `assets` from the asset viewer that shows `asset`. The viewer moves on when `asset` is
++one of them. Returns once the request settled; `onSuccess` runs only when it succeeded.
++*/
++export const handleViewerDeleteAssets = async (
++  asset: AssetResponseDto,
++  assets: TimelineAsset[],
++  force: boolean,
++  { onSuccess }: { onSuccess?: () => void } = {},
++) => {
++  if (force && get(showDeleteModal) && !(await modalManager.show(AssetDeleteConfirmModal, { size: assets.length }))) {
++    return;
++  }
++
++  const $t = await getFormatter();
++  const ids = assets.map(({ id }) => id);
++  const leaves = ids.includes(asset.id);
++  if (leaves) {
++    assetViewerManager.emit('AssetLeave', { asset, reason: force ? 'delete' : 'trash', assetIds: ids });
++  }
++
++  await executeMutation(deleteAssetsMutation, [{ assetBulkDeleteDto: { ids, force } }], {
++    onSuccess: () => {
++      onSuccess?.();
++      toastManager.primary(
++        {
++          description: force
++            ? $t('assets_permanently_deleted_count', { values: { count: ids.length } })
++            : $t('assets_trashed_count', { values: { count: ids.length } }),
++          button:
++            !force && assetViewerManager.hasListeners('AssetsReturn')
++              ? {
++                  label: $t('undo'),
++                  color: 'secondary',
++                  onclick: () => handleUndoTrashAssets(assets, leaves ? asset : undefined),
++                }
++              : undefined,
++        },
++        { timeout: 5000 },
++      );
++    },
++  });
++};
++
++const handleUndoTrashAssets = (assets: TimelineAsset[], asset?: AssetResponseDto) =>
++  executeMutation(restoreAssetsMutation, [{ bulkIdsDto: { ids: assets.map(({ id }) => id) } }], {
++    onSuccess: () => assetViewerManager.emit('AssetsReturn', { assets, asset }),
++  });
++
+ const isShiftDelete = (event: Event) => event instanceof KeyboardEvent && event.key === 'Delete' && event.shiftKey;
  
-@@ -601,7 +662,7 @@ export const handleTagAssets = async (assetIds: string[], tagIds: string[]) => {
-   }
- };
- 
--const handleSetVisibility = async (assets: TimelineAsset[], visibility: AssetVisibility) => {
-+export const handleSetVisibility = async (assets: TimelineAsset[], visibility: AssetVisibility) => {
-   const $t = await getFormatter();
-   const ids = assets.map((asset) => asset.id);
- 
+ const handleTrash = async (asset: AssetResponseDto) => {

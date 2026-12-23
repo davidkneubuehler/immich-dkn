@@ -92,7 +92,7 @@ The patches are a `git format-patch` series made against an upstream tag. To
 change them or carry them to a new upstream release:
 
 ```sh
-version=v3.4.0
+version=v4.0.0
 work=$(mktemp -d)/immich
 scripts/prepare-source.sh "$version" "$work"   # upstream tag + patches as commits
 ```
